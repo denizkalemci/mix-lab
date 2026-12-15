@@ -95,6 +95,7 @@ code{overflow-wrap:anywhere}
 body.bigtr section:not(#tr){display:none!important}body.bigtr header h1,body.bigtr header .views,body.bigtr header .mv{display:none!important}body.bigtr header{padding-top:4px;padding-bottom:4px}body.bigtr #rate,body.bigtr #trSub{display:none}body.bigtr #tr{margin:0;padding:6px 8px}body.bigtr main{padding:0}
 .noauto [data-auto]{display:none!important}
 .item.vox{flex-wrap:wrap}.item.vox .tools{flex:1 1 100%}
+.mark{display:inline-flex;gap:4px;align-items:center;background:#1c212c;border-radius:10px;padding:3px 6px;border-left:3px solid #ffd166}
 .szrow span{font-weight:500;background:none;padding:0 4px;min-width:72px;text-align:center;color:#8c95a8}
 button.round{border-radius:22px;width:44px;padding:0;font-size:20px}
 .center{text-align:center}
@@ -133,16 +134,17 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div class="tools" id="autoVers" data-auto="1" hidden style="margin-bottom:8px"></div>
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
   <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm" id="ovE">Energy</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
-    <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aDrop" data-auto="1" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
+    <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aLoop">⟳ Sample loop</button><button class="sm" id="aNote">+ Note at playhead</button><button class="sm" id="aDrop" data-auto="1" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
   <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition.</p>
+  <div class="chips" id="marks" style="margin:0 0 8px"></div>
   <div class="list" id="mixlist"></div>
-  <div id="voxsec" hidden style="margin-top:12px"><h3 style="margin:0 0 4px">Vocal layers (DnB Vocal Maker)</h3><p class="hint" style="margin:0 0 6px">Acapellas play on top of the mix, stretched to the mix BPM without changing their pitch. Type the BPM the acapella was made at, set where it starts, then nudge the timing until it sits on the beat. Add more with 🎤 in Your songs.</p><div class="list" id="voxlist"></div></div>
+  <div id="voxsec" hidden style="margin-top:12px"><h3 style="margin:0 0 4px">Layers: vocals and loops</h3><p class="hint" style="margin:0 0 6px">Acapellas play on top of the mix, stretched to the mix BPM without changing their pitch. Type the BPM the acapella was made at, set where it starts, then nudge the timing until it sits on the beat. Add more with 🎤 in Your songs.</p><div class="list" id="voxlist"></div></div>
   <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
 </section>
 <section id="mixset">
   <h2>Mix settings</h2>
   <div class="row"><label>Mix BPM</label><input type="number" step="0.1" id="mixBpm" placeholder="auto"><span class="hint" style="margin:0">empty = the first song's BPM</span></div>
-  <div class="row"><button class="sm on" id="klock">Key lock: on</button><button class="sm on" id="lbal">Loudness balancing: on</button><label style="min-width:0">Echo time</label><select id="echoT" style="width:auto"><option value="0.5">½ beat</option><option value="0.75" selected>¾ beat</option><option value="1">1 beat</option><option value="2">2 beats</option></select></div>
+  <div class="row"><button class="sm on" id="klock">Key lock: on</button><button class="sm on" id="lbal">Loudness balancing: on</button><button class="sm" id="bmono">Bass mono: off</button><label style="min-width:0">Echo time</label><select id="echoT" style="width:auto"><option value="0.5">½ beat</option><option value="0.75" selected>¾ beat</option><option value="1">1 beat</option><option value="2">2 beats</option></select></div>
   <p class="hint">Key lock changes tempo without changing pitch. Loudness balancing evens out songs mastered louder or quieter.</p>
 </section>
 
@@ -170,7 +172,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
       <button class="sm" id="toTr">⇤ Start</button><button class="sm" id="zo" aria-label="Zoom out">−</button><button class="sm" id="zi" aria-label="Zoom in">+</button>
       <label class="hint" style="margin:0" for="snap">Snap</label>
       <select id="snap" style="width:auto"><option value="1">1 bar</option><option value="0.25" selected>1 beat</option><option value="0.125">½ beat</option><option value="0.0625">¼ beat</option></select>
-      <button class="sm" id="step">Hard cut: off</button><button class="sm" id="delpt" disabled>Delete point</button><button class="sm" id="clrl">Clear in this transition</button>
+      <button class="sm" id="step">Hard cut: off</button><button class="sm" id="delpt" disabled>Delete point</button><select id="curve" disabled aria-label="Shape of the line into the selected point" style="width:auto"><option value="">Line: straight</option><option value="s">Line: smooth (S-curve)</option><option value="in">Line: slow start</option><option value="out">Line: fast start</option></select><button class="sm" id="clrl">Clear in this transition</button><button class="sm" id="cpPts">Copy points</button><button class="sm" id="psPts" disabled>Paste points</button>
     </div>
     <p class="hint">Tap to add a point and drag to move it. Hard cuts have a square handle that slides the cut. Double-tap a point to delete it. Hold Alt to place freely. Editing points sets this row to Custom.</p>
   </div>
@@ -180,6 +182,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div class="divlabel">Presets</div>
   <div class="chips" id="presets"></div>
   <div class="tools" id="mpRow" hidden style="margin-top:8px"><input type="text" id="mpName" aria-label="Name for your preset" style="flex:1 1 180px;max-width:260px"><button class="sm pri" id="mpOk">Save preset</button><button class="sm" id="mpNo">Cancel</button></div>
+  <div class="tools" id="extras" style="margin:8px 0"></div>
   <div id="trRows"></div>
   <button class="toggle" id="kl2" role="switch"><span>Key lock (keep the pitch when the tempo changes)</span><i></i></button>
   <button class="toggle" id="phrase" role="switch"><span>Phrase snap: keep both songs' 8-bar phrases in step when sliding</span><i></i></button>
@@ -209,6 +212,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <section id="libsec">
   <h2>Your songs</h2>
   <div class="row"><label class="btn pri" for="fadd">Add song files</label><input type="file" id="fadd" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.aiff,.aif,.ogg"><input type="search" id="lq" placeholder="Search songs" aria-label="Search songs"></div>
+  <div class="tools libf"><label class="hint" style="margin:0">BPM</label><input type="number" id="lbMin" placeholder="min" style="width:70px" aria-label="Lowest BPM"><input type="number" id="lbMax" placeholder="max" style="width:70px" aria-label="Highest BPM"><select id="lKey" aria-label="Key filter" style="width:auto"></select><select id="lTag" aria-label="Tag filter" style="width:auto" hidden></select><select id="lSort" aria-label="Sort songs" style="width:auto"><option value="name">Sort: name</option><option value="new">Sort: newest</option><option value="bpm">Sort: BPM</option><option value="key">Sort: key</option></select><span class="hint" id="lCount" style="margin:0"></span></div>
   <p class="hint" id="libinfo">Songs are kept on this device and analysed once for BPM, beat grid, Camelot key and loudness. Green keys mix well with the last song in your mix.</p>
   <div class="lib" id="lib"></div>
 </section>
@@ -241,7 +245,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/app.js?v=20"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
