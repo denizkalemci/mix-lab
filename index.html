@@ -136,7 +136,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
   <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm" id="ovE">Energy</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
     <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aLoop">⟳ Sample loop</button><button class="sm" id="aNote">+ Note at playhead</button><button class="sm" id="aDrop" data-auto="1" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
-  <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition.</p>
+  <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (other songs stay where they are). Tap a box to edit that transition.</p>
   <div class="chips" id="marks" style="margin:0 0 8px"></div>
   <div class="list" id="mixlist"></div>
   <div id="voxsec" hidden style="margin-top:12px"><h3 style="margin:0 0 4px">Layers: vocals and loops</h3><p class="hint" style="margin:0 0 6px">Acapellas play on top of the mix, stretched to the mix BPM without changing their pitch. Type the BPM the acapella was made at, set where it starts, then nudge the timing until it sits on the beat. Add more with 🎤 in Your songs.</p><div class="list" id="voxlist"></div></div>
@@ -247,7 +247,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=23"></script>
+<script src="js/app.js?v=24"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>

@@ -398,8 +398,9 @@ function addToMix(id,quiet){
   const r=LIB.get(id);if(!r||r.status!=='ready')return;
   if(!quiet)snap();
   const k=S.songs.length;const s={uid:uid(),songId:id,name:r.name,bpm:r.bpm,offset:r.offset,inBar:0,entry:0,tlen:16,end:null,lanes:emptyLanes(),loops:[],mute:false,solo:false,vers:[],vcur:-1,tr:{vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'}};
-  S.songs.push(s);
-  if(k>0){const prevLen=songEnd(k-1)-start(k-1);s.entry=Math.max(8,Math.floor((prevLen-32)/4)*4);setPreset(k,'bass')}
+  S.songs.push(s);const ins=S.insAt;S.insAt=null;
+  if(k>0){const prevLen=songEnd(k-1)-start(k-1);s.entry=Math.max(8,Math.floor((prevLen-32)/4)*4);setPreset(k,'open')}
+  if(ins!=null&&ins>0&&ins<k)moveSongIdx(k,ins);
   if(!quiet){renderAll();changed()}
 }
 const TARGET=-9;
@@ -575,8 +576,8 @@ function renderArr(){
     if(k>0&&s.split){parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span></div>`)}
     else if(k>0){const ka=keyOf(outOf(k)),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
       const trip=k+1<S.songs.length&&st[k+1]<songEnd(k-1);
-      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}</div>`)}
-    parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
+      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${S.insAt===k?'on':''}" data-ins="${k}">${S.insAt===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
+    parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.lock?'on':''}" data-lock="${k}" aria-label="${s.lock?'Unlock':'Lock'} the position of ${esc(s.name)}" title="Lock its place in the mix">${s.lock?'🔒':'🔓'}</button><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
   $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below, or try the demo mix.</p>';
 }
@@ -590,7 +591,7 @@ function reorder(fn,mv){
   for(let k=1;k<S.songs.length;k++){const B=S.songs[k];if(B.split&&S.songs[k-1].songId===B.songId&&!(B.tlen>0))continue;const m=S.trMem[pairKey(k)];
     if(m){trApply(k,JSON.parse(JSON.stringify(m.d)));B.customSave=m.customSave;B.dropSave=m.dropSave;B.vers=m.vers;B.vcur=m.vcur;B.dpick=m.dpick;continue}
     const pl=songEnd(k-1)-start(k-1);B.entry=Math.max(8,Math.floor((pl-32)/4)*4);B.tlen=B.tlen>0?B.tlen:16;B.split=false;B.customSave=B.dropSave=B.dpick=null;B.vers=[];B.vcur=-1;B.lmode=null;
-    B.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'bass')}
+    B.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'open')}
 }
 // ---------- auto mix: order by key, BPM and energy, then set up every transition ----------
 function dropRuns(k){const l=secOf(k),o=[];let i=0;while(i<l.length){if(l[i]!=='drop'){i++;continue}let j=i;
@@ -647,10 +648,12 @@ function reorderKeep(fn,mv){const abs=Object.fromEntries(S.songs.map((s,k)=>[s.u
   if(k===0)mt=0;else{const pl=songEnd(k-1)-start(k-1);mt=want[k-1]+Math.max(8,Math.floor((pl-32)/4)*4);if(nextKept!=null)mt=Math.min(mt,nextKept);mt=Math.max(want[k-1],mt)}
   want[k]=mt;if(k===0&&want[1]!=null&&want[1]<0)return false;
   S.songs.forEach((s,i)=>{s.entry=i?Math.max(0,want[i]-want[i-1]):0});
-  if(k>0){M.outU=null;const m=S.trMem[pairKey(k)];if(m&&m.d){const d=JSON.parse(JSON.stringify(m.d));d.entry=M.entry;trApply(k,d)}else{M.tlen=M.tlen>0?M.tlen:16;M.split=false;M.customSave=M.dropSave=M.dpick=null;M.vers=[];M.vcur=-1;M.lmode=null;M.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'bass')}}
+  if(k>0){M.outU=null;const m=S.trMem[pairKey(k)];if(m&&m.d){const d=JSON.parse(JSON.stringify(m.d));d.entry=M.entry;trApply(k,d)}else{M.tlen=M.tlen>0?M.tlen:16;M.split=false;M.customSave=M.dropSave=M.dpick=null;M.vers=[];M.vcur=-1;M.lmode=null;M.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'open')}}
   return true}
 $('#mixlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.lock){const s2=S.songs[+d.lock];snap();s2.lock=!s2.lock;changed();return toast(s2.lock?s2.name+' is locked: it stays at bar '+start(+d.lock)+' of the mix.':s2.name+' unlocked.')}
+  if(d.ins){const k=+d.ins;S.insAt=S.insAt===k?null:k;renderArr();if(S.insAt!=null){toast('Now tap + Add on a song in Your songs: it goes in as song '+(k+1)+'.');document.getElementById('lib')?.scrollIntoView({behavior:'smooth',block:'start'})}return}
   if(d.ms){const s2=S.songs[+d.msk];s2[d.ms]=!s2[d.ms];b.classList.toggle('on',s2[d.ms]);msLive();save();renderArr();drawOv();return}
   if(d.tr)openTrans(+d.tr);if(d.tri)openTrans(+d.tri,true);
   if(d.up){snap();moveSongIdx(+d.up,+d.up-1);fixSel();renderAll();changed()}
@@ -813,7 +816,7 @@ $('#ovE').onclick=()=>{S.showE=!S.showE;$('#ovE').classList.toggle('on',!!S.show
 // ---------- fit the mix to a target length: every song comes in earlier or later by the same amount ----------
 $('#tgtGo').onclick=()=>{const min=+$('#tgtMin').value;if(!(min>0))return toast('Type a length in minutes first.');if(S.songs.length<2)return toast('Add at least two songs first.');
   snap();const T=min*60/spb();for(let it=0;it<3;it++){const L=soundEnd(),n=S.songs.length-1,per=(L-T)/n;if(Math.abs(L-T)<2)break;
-    for(let k=1;k<S.songs.length;k++){const B=S.songs[k],pl=songEnd(k-1)-start(k-1),ne=Math.round((B.entry-per)/4)*4,cl=Math.max(16,Math.min(pl-Math.min(8,B.tlen||8),ne));if(cl!==B.entry)boxEdit(k,b=>{b.entry=cl})}}
+    for(let k=1;k<S.songs.length;k++){const B=S.songs[k],pl=songEnd(k-1)-start(k-1),ne=Math.round((B.entry-per)/4)*4,cl=Math.max(16,Math.min(pl-Math.min(8,B.tlen||8),ne));if(cl!==B.entry)boxEdit(k,b=>{b.entry=cl},false,true)}}
   const got=soundEnd()*spb()/60;renderAll();changed();toast('The mix is now '+got.toFixed(1)+' minutes'+(Math.abs(got-min)>0.5?' (as close as the songs allow; add or remove a song to get nearer)':'')+'. Undo puts it back.')};
 // ---------- big editor (best with the phone turned sideways) ----------
 $('#bigEd').onclick=()=>{const on=!document.body.classList.contains('bigtr');document.body.classList.toggle('bigtr',on);$('#bigEd').textContent=on?'✕ Exit big editor':'⤢ Big editor';sizeCv();resize();if(on)window.scrollTo(0,0)};
@@ -1237,7 +1240,7 @@ const ROWS=[
  {id:'fx',n:'Effects',c:'#9b7bff',lanes:['echo','verb'],opts:[['none','None'],['echo','Echo out'],['verb','Reverb tail'],['both','Echo and reverb'],['wash','Reverb wash-out'],['riser','Noise riser'],['tape','Tape stop']],note:'Echo and reverb build up on the old song over its last bars, then ring out. Wash-out drowns the old song in reverb over the second half. Noise riser sweeps white noise up into the end of the box. Tape stop slows the old song to a halt in the last bar.'},
  {id:'loop',n:'Looping',c:'#2fe08a',lanes:[],opts:[['none','None'],['l4','4-bar loop'],['lad','4 → 2 → 1'],['lad2','2 → 1 → ½'],['stut','Stutter at the end']],note:'Stutter chops the last 3 bars into ½, ¼ then ⅛ bar repeats. Loops the old song from the start of the box. A ladder halves the loop as the box goes on, so the old song rolls into the new one.'}];
 const ROW=Object.fromEntries(ROWS.map(R=>[R.id,R]));const TRK=ROWS.map(R=>R.id);
-const PRESETS=[['fade','Fade',{vol:'xfade',eq:'none',filt:'none',fx:'none',loop:'none'}],['bass','Bass swap',{vol:'xfade',eq:'mid',filt:'none',fx:'none',loop:'none'}],['drop','Drop swap',{vol:'chops',eq:'none',filt:'none',fx:'none',loop:'none'}],['filter','Filter blend',{vol:'xfade',eq:'mid',filt:'both',fx:'none',loop:'none'}],['echo','Echo out',{vol:'cutend',eq:'none',filt:'hp',fx:'echo',loop:'none'}],['double','Double drop',{vol:'double',eq:'start',filt:'none',fx:'none',loop:'none'}],['roll','Loop roll',{vol:'xfade',eq:'end',filt:'none',fx:'none',loop:'lad'}]];
+const PRESETS=[['open','Both full',{vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'}],['fade','Fade',{vol:'xfade',eq:'none',filt:'none',fx:'none',loop:'none'}],['bass','Bass swap',{vol:'xfade',eq:'mid',filt:'none',fx:'none',loop:'none'}],['drop','Drop swap',{vol:'chops',eq:'none',filt:'none',fx:'none',loop:'none'}],['filter','Filter blend',{vol:'xfade',eq:'mid',filt:'both',fx:'none',loop:'none'}],['echo','Echo out',{vol:'cutend',eq:'none',filt:'hp',fx:'echo',loop:'none'}],['double','Double drop',{vol:'double',eq:'start',filt:'none',fx:'none',loop:'none'}],['roll','Loop roll',{vol:'xfade',eq:'end',filt:'none',fx:'none',loop:'lad'}]];
 function presetOf(tr){if(!tr)return'custom';for(const[id,,t]of PRESETS)if(TRK.every(r=>t[r]===tr[r]))return id;return'custom'}
 const genIds=k=>TRK.filter(id=>S.songs[k].tr[id]!=='custom');
 function loopPat(v,L){
@@ -1277,13 +1280,22 @@ function genRows(k,ids,dry){
   for(const q of KEYS){if(a[q].length){A.lanes[q].push(...a[q].map(p=>[p[0]-so,p[1]]));A.lanes[q].sort((x,y)=>x[0]-y[0])}if(b[q].length){B.lanes[q].push(...b[q].map(p=>[p[0]-X,p[1]]));B.lanes[q].sort((x,y)=>x[0]-y[0])}}
 }
 // change a transition's box (entry and/or length); generated rows are redrawn for the new box, custom points inside the box move with it
-function boxEdit(k,fn,noMove){
-  if(!(k>0))return fn(S.songs[k]);const B=S.songs[k],o=outOf(k),A=S.songs[o],ids=genIds(k);clearRows(k,ids);
-  const so=start(o),X0=start(k),E0=X0+B.tlen,e0=B.entry;fn(B);B.entry=Math.max(0,B.entry);B.tlen=Math.max(1,B.tlen);const d=noMove?0:B.entry-e0;
+// change a transition's box (entry and/or length). Songs only move when you move them: the next song keeps its place in the mix,
+// and transitions that use this song as the outgoing one keep their points at the same mix time. ripple=true moves everything after it.
+function boxEdit(k,fn,noMove,ripple){
+  if(!(k>0))return fn(S.songs[k]);const B=S.songs[k],o=outOf(k),A=S.songs[o],ids=genIds(k);
+  const deps=ripple?[]:insOf(k).filter(m=>m!==k).map(m=>({m,ids:genIds(m),X:start(m),E:start(m)+S.songs[m].tlen}));deps.forEach(q=>clearRows(q.m,q.ids));clearRows(k,ids);
+  const so=start(o),X0=start(k),E0=X0+B.tlen,e0=B.entry;fn(B);
+  if(B.lock&&B.entry!==e0&&!ripple){B.entry=e0;toast(B.name+' is locked in place. Unlock it with 🔒 in the song list.')}
+  const N=S.songs[k+1];if(!ripple&&N&&N.lock&&B.entry-e0>N.entry)B.entry=e0+N.entry;
+  B.entry=Math.max(0,B.entry);B.tlen=Math.max(1,B.tlen);const d=noMove?0:B.entry-e0;
   if(d){const inW=ab=>ab>=X0-1e-6&&ab<=E0+1e-6;
     for(const id of TRK.filter(i=>B.tr[i]==='custom')){for(const q of ROW[id].lanes){A.lanes[q].forEach(p=>{if(inW(p[0]+so))p[0]+=d});A.lanes[q].sort((x,y)=>x[0]-y[0])}if(id==='loop')A.loops.forEach(l=>{if(inW(l.at+so))l.at+=d})}}
   genRows(k,ids);B.vcur=-1;
-  const de=B.entry-e0,N=S.songs[k+1];if(de&&N&&N.outU&&N.outU!==B.uid)N.entry=Math.max(0,N.entry-de);
+  const de=B.entry-e0;
+  if(de&&!ripple){if(N)N.entry=Math.max(0,N.entry-de);
+    deps.forEach(q=>{const M=S.songs[q.m],inW=ab=>ab>=q.X-1e-6&&ab<=q.E+1e-6;for(const id of TRK.filter(i=>M.tr[i]==='custom')){for(const ln of ROW[id].lanes)B.lanes[ln].forEach(p=>{if(inW(p[0]+X0))p[0]-=de});if(id==='loop')B.loops.forEach(l=>{if(inW(l.at+X0))l.at-=de})}})}
+  deps.forEach(q=>genRows(q.m,q.ids));
 }
 function keepCustom(k){const B=S.songs[k];if(B.lmode==='drops'){B.dropSave=JSON.parse(JSON.stringify(trData(k)));return}if(TRK.some(i=>B.tr[i]==='custom'))B.customSave=JSON.parse(JSON.stringify(trData(k)))}
 function setRow(k,id,v){keepCustom(k);S.songs[k].mypre=null;clearTri(k);S.songs[k].lmode=null;clearRows(k,[id]);S.songs[k].tr[id]=v;genRows(k,[id]);S.songs[k].vcur=-1}
