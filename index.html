@@ -90,6 +90,7 @@ code{overflow-wrap:anywhere}
 .lenrow span{font-weight:700;background:#1c212c;border-radius:20px;padding:9px 16px}
 button.round{border-radius:22px;width:44px;padding:0;font-size:20px}
 .center{text-align:center}
+.mv{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.mv input{width:110px;min-height:44px;padding:0;background:none;border:0;accent-color:var(--ok)}
 .dashed{width:100%;border-style:dashed;background:transparent;color:#c7b0ff;margin-top:10px}
 .divlabel{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:12px;margin:16px 0 10px}.divlabel::before,.divlabel::after{content:"";flex:1;height:1px;background:var(--line)}
 .pchip{border-radius:20px;min-height:40px}
@@ -112,12 +113,13 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <header>
   <h1>Mix Lab</h1>
   <div class="views" role="tablist"><button id="vArr" class="on">Arrange</button><button id="vTr">Transitions</button></div>
-  <div class="transport"><button class="pri" id="play">▶ Play</button><button class="sm" id="undo" aria-label="Undo">↶</button><button class="sm" id="redo" aria-label="Redo">↷</button><button class="sm" id="loopBtn" title="Loop the transition (L)">⟲ Loop: off</button><span id="pos">0:00 · bar 0</span></div>
+  <div class="transport"><button class="pri" id="play">▶ Play</button><button class="sm" id="undo" aria-label="Undo">↶</button><button class="sm" id="redo" aria-label="Redo">↷</button><button class="sm" id="loopBtn" title="Loop the transition (L)">⟲ Loop: off</button><span id="pos">0:00 · bar 0</span><label class="mv" title="Master volume"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><input type="range" id="mvol" min="0" max="150" value="100" aria-label="Master volume"></label></div>
 </header>
 <main>
 
 <!-- ARRANGE -->
 <section id="arr">
+  <div class="tools" style="margin-bottom:10px"><select id="mixSel" aria-label="Your saved mixes" style="width:auto;flex:1 1 180px;max-width:320px"></select><input type="text" id="mixName" aria-label="Mix name" style="width:auto;flex:1 1 140px;max-width:220px"><button class="sm" id="mixNew">+ New mix</button><button class="sm" id="mixDup">Duplicate</button><button class="sm" id="mixDel">Delete mix</button></div>
   <h2 id="mixTitle">Your mix</h2>
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
   <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
@@ -219,7 +221,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/app.js?v=9"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
 </html>
