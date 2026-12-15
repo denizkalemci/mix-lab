@@ -198,7 +198,7 @@ function stop(keep){if(!live)return;clearInterval(live.timer);live.g.srcs.forEac
 const livePos=()=>live?live.from+Math.max(0,actx.currentTime-live.t0)/spb():S.play;
 function restart(){if(!live)return;const p=livePos();stop(true);S.play=p;play()}
 function tick(){if(!live)return;const p=livePos();
-  if(S.view==='trans'&&(p>S.vb-0.1*(S.vb-S.va)||p<S.va)){const w=S.vb-S.va;S.va=p-0.2*w;S.vb=S.va+w;dirty=true}
+  if(S.view==='trans'&&S.fine&&(p>S.vb-0.1*(S.vb-S.va)||p<S.va)){const w=S.vb-S.va;S.va=p-0.2*w;S.vb=S.va+w;dirty=true}
   draw();drawOv();requestAnimationFrame(tick)}
 $('#play').onclick=play;
 $('#loopBtn').onclick=()=>{S.loop=!S.loop;loopUI();if(live)restart();save()};
@@ -207,7 +207,7 @@ function posText(p){$('#pos').textContent=fmtT(p*spb())+' · bar '+(Math.round(p
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
-try{WK=new Worker('js/worker.js?v=5');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
+try{WK=new Worker('js/worker.js?v=6');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
 const work=(msg,tr,prog)=>new Promise((res,rej)=>{if(!WK)return rej(new Error('Analysis is not available in this browser'));const id=++wid;wcb.set(id,{res,rej,prog});WK.postMessage({...msg,id},tr||[])});
 async function analyzeBuf(b){
   const L=b.getChannelData(0).slice(),R=(b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)).slice();
@@ -308,14 +308,18 @@ function drawOv(){
   if(S.view!=='arrange')return;const w=ovc.clientWidth,h=ovc.clientHeight;if(!w)return;const dp=window.devicePixelRatio||1;ovc.width=w*dp;ovc.height=h*dp;oc.setTransform(dp,0,0,dp,0,0);
   oc.fillStyle='#0f1219';oc.fillRect(0,0,w,h);
   const[a,b]=ovRange(),X=t=>(t-a)/(b-a)*w,st=starts(),lh=(h-ORU-4)/3,sk=aselK();
-  oc.fillStyle='#8c95a8';oc.font='11px Inter';const secs=(b-a)*spb(),stepS=secs>900?120:secs>300?60:secs>120?30:15;
-  for(let s=Math.ceil(a*spb()/stepS)*stepS;s<=b*spb();s+=stepS){const x=X(s/spb());oc.fillRect(x,ORU-5,1,5);oc.fillText(fmtT(s),x+3,14)}
+  const ppb=w/(b-a),bs=[1,2,4,8,16,32,64,128,256].find(v=>v*ppb>=44)||256;oc.font='11px Inter';
+  for(let bb=Math.ceil(a/bs)*bs;bb<=b;bb+=bs){const x=X(bb);oc.fillStyle='rgba(255,255,255,.06)';oc.fillRect(x,ORU,1,h-ORU);oc.fillStyle=bb%(bs*4)===0?'#e9edf4':'#8c95a8';oc.fillRect(x,ORU-5,1,5);oc.fillText(String(bb),x+3,14)}
   S.songs.forEach((s,k)=>{const g=segs(k);if(!g.length)return;const y=ORU+(k%3)*lh+2,x0=X(g[0].t0),x1=X(g[g.length-1].t1);if(x1<0||x0>w)return;
-    oc.fillStyle=COLS[k%3]+'d0';rr(oc,x0,y,x1-x0,lh-4,7);oc.fill();
-    const sec=secOf(k),sb=sBar(k);oc.fillStyle='rgba(12,14,19,.55)';
-    for(let x=Math.max(0,Math.floor(x0));x<Math.min(w,x1);x+=2){const t=a+(x/w)*(b-a),v=lv(s.lanes.vol,1,t-st[k]);if(v<0.5)oc.fillRect(x,y,2,lh-4);
-      if(sec.length){const bb=songBarAt(g,t);if(bb!=null){const lab=sec[Math.floor(bb/8)];if(lab){oc.fillStyle=SECC[lab];oc.fillRect(x,y+lh-10,2,5);oc.fillStyle='rgba(12,14,19,.55)'}}}}
-    oc.save();oc.beginPath();oc.rect(Math.max(0,x0),y,x1-Math.max(0,x0),lh-4);oc.clip();oc.fillStyle='#0c0e13';oc.font='600 12px Inter';oc.fillText((k+1)+'. '+s.name,Math.max(0,x0)+8,y+17);oc.restore();
+    oc.fillStyle=COLS[k%3]+'40';rr(oc,x0,y,x1-x0,lh-4,7);oc.fill();
+    const sec=secOf(k),sb=sBar(k),rc=recOf(k),mid=y+(lh-4)/2+4,A=(lh-4)/2-9,dpx=(b-a)/w*sb*100;
+    for(let x=Math.max(0,Math.floor(x0));x<Math.min(w,x1);x++){const t=a+(x/w)*(b-a),bb=songBarAt(g,t);if(bb==null||!rc||!rc.pf)continue;const sc=s.offset+bb*sb;if(sc<0)continue;
+      const i0=Math.floor(sc*100),i1=Math.max(i0+1,Math.floor(sc*100+dpx));let mf=0,ml=0;for(let q=i0;q<i1&&q<rc.pf.length;q++){if(rc.pf[q]>mf)mf=rc.pf[q];if(rc.pl[q]>ml)ml=rc.pl[q]}
+      const v=lv(s.lanes.vol,1,t-st[k]);oc.globalAlpha=0.3+0.7*v;oc.fillStyle=COLS[k%3];const hf=Math.min(1,mf*0.9)*A;oc.fillRect(x,mid-hf,1,hf*2);oc.fillStyle='#f3ead8';const hl=Math.min(1,ml*1.3)*A*0.85;oc.fillRect(x,mid-hl,1,hl*2);oc.globalAlpha=1}
+    oc.fillStyle='rgba(12,14,19,.55)';
+    for(let x=Math.max(0,Math.floor(x0));x<Math.min(w,x1);x+=2){const t=a+(x/w)*(b-a);
+      if(sec.length){const bb=songBarAt(g,t);if(bb!=null){const lab=secAt(sec,bb);if(lab){oc.fillStyle=SECC[lab];oc.fillRect(x,y+lh-10,2,5);oc.fillStyle='rgba(12,14,19,.55)'}}}}
+    oc.save();oc.beginPath();oc.rect(Math.max(0,x0),y,x1-Math.max(0,x0),lh-4);oc.clip();oc.font='600 12px Inter';const nm=(k+1)+'. '+s.name,nw=oc.measureText(nm).width;oc.fillStyle='rgba(12,14,19,.75)';oc.fillRect(Math.max(0,x0)+4,y+4,nw+8,17);oc.fillStyle=COLS[k%3];oc.fillText(nm,Math.max(0,x0)+8,y+17);oc.restore();
     if(k===sk){oc.strokeStyle='#fff';oc.lineWidth=2;rr(oc,x0-2,y-2,x1-x0+4,lh,8);oc.stroke();oc.fillStyle='#fff';rr(oc,x0-5,y+lh/2-16,10,28,4);oc.fill();rr(oc,x1-5,y+lh/2-16,10,28,4);oc.fill()}
   });
   S.songs.forEach((s,k)=>{if(!k||!(s.tlen>0))return;const x0=X(st[k]),x1=X(st[k]+s.tlen);if(x1<0||x0>w)return;oc.fillStyle='rgba(255,255,255,.07)';rr(oc,x0,ORU,x1-x0,h-ORU-2,7);oc.fill();oc.strokeStyle='rgba(255,255,255,.75)';oc.lineWidth=1.5;oc.stroke();
@@ -361,7 +365,7 @@ ovc.addEventListener('wheel',e=>{e.preventDefault();const[x,,w]=ovLocal(e),[a,b]
 new ResizeObserver(()=>drawOv()).observe(ovc);
 const ovZoom=f=>{const[a,b]=ovRange(),c=S.asel&&aselK()>=0?start(aselK()):(a+b)/2,nw=Math.max(8,(b-a)*f),r=Math.max(0,Math.min(1,(c-a)/(b-a)));S.ova=c-r*nw;S.ovb=S.ova+nw;drawOv()};
 $('#ovZi').onclick=()=>ovZoom(0.6);$('#ovZo').onclick=()=>ovZoom(1/0.6);$('#ovFit').onclick=()=>{S.ova=S.ovb=null;drawOv()};
-function trimStart(k,diff){const s=S.songs[k];if(s.inBar+diff<0)diff=-s.inBar;const len=songEnd(k)-start(k);if(diff>len-4)diff=Math.max(0,len-4);if(!diff)return 0;
+function trimStart(k,diff){const s=S.songs[k],lo=Math.min(0,s.inBar);if(s.inBar+diff<lo)diff=lo-s.inBar;const len=songEnd(k)-start(k);if(diff>len-4)diff=Math.max(0,len-4);if(!diff)return 0;
   s.inBar+=diff;for(const q of KEYS)s.lanes[q].forEach(p=>{p[0]-=diff});s.loops.forEach(l=>{l.at-=diff});if(s.end!=null)s.end-=diff;
   if(k>0)s.entry+=diff;if(S.songs[k+1])S.songs[k+1].entry-=diff;return diff}
 function splitAt(k,p){
@@ -385,21 +389,30 @@ const SECC={intro:'#8c95a8',build:'#ffd166',drop:'#ff5d5d',break:'#5aa9ff',outro
 const SECN={intro:'Intro',build:'Build-up',drop:'Drop',break:'Breakdown',outro:'Outro'};
 const SECO=['intro','build','drop','break','outro'];
 const SECC_={};
+// labels per half bar of the song's own grid: index = floor(bar*2)
 function secOf(k){
   const r=recOf(k),s=S.songs[k];if(!r||!r.pl||!r.dur)return[];
-  const key=r.id+'@'+s.bpm+'@'+s.offset+'@'+JSON.stringify(r.secOv||{});if(SECC_[r.id]&&SECC_[r.id].key===key)return SECC_[r.id].lab;
-  const sb=240/s.bpm,nb=Math.floor((r.dur-s.offset)/sb),E=[];
-  for(let b=0;b<nb;b++){const i0=Math.max(0,Math.floor((s.offset+b*sb)*100)),i1=Math.min(r.pl.length,Math.floor((s.offset+(b+1)*sb)*100));let m=0;for(let i=i0;i<i1;i++)m+=r.pl[i];E.push(i1>i0?m/(i1-i0):0)}
-  const P=[];for(let p=0;p*8<nb;p++){const seg=E.slice(p*8,p*8+8);P.push(seg.reduce((x,y)=>x+y,0)/Math.max(1,seg.length))}
-  const mx=Math.max(1e-6,...P);const lab=P.map(v=>v>=0.72*mx?'drop':null);const f=lab.indexOf('drop'),l=lab.lastIndexOf('drop');
-  for(let p=0;p<P.length;p++){if(lab[p])continue;if(f<0||p<f)lab[p]=(p===f-1&&P[p]>=0.3*mx)?'build':'intro';else if(p>l)lab[p]='outro';else lab[p]=(lab[p+1]==='drop'&&P[p]>=0.3*mx)?'build':'break'}
-  for(const[p,v]of Object.entries(r.secOv||{}))if(lab[+p]!==undefined)lab[+p]=v;
+  const key=r.id+'@'+s.bpm+'@'+s.offset+'@'+JSON.stringify(r.secOv2||{});if(SECC_[r.id]&&SECC_[r.id].key===key)return SECC_[r.id].lab;
+  const hb=120/s.bpm,n=Math.floor((r.dur-s.offset)/hb),Lo=[],Fu=[];
+  for(let i=0;i<n;i++){const i0=Math.max(0,Math.floor((s.offset+i*hb)*100)),i1=Math.min(r.pl.length,Math.floor((s.offset+(i+1)*hb)*100));let m=0,f=0;for(let q=i0;q<i1;q++){m+=r.pl[q];f+=r.pf[q]}const c=Math.max(1,i1-i0);Lo.push(m/c);Fu.push(f/c)}
+  const pct=(a,q)=>{const x=[...a].sort((u,v)=>u-v);return x[Math.floor(q*(x.length-1))]||1e-6};
+  const sm=Lo.map((v,i)=>(Lo[i-1]??v)*0.25+v*0.5+(Lo[i+1]??v)*0.25),thr=0.55*pct(sm,0.9),fth=0.55*pct(Fu,0.9);
+  let hi=sm.map(v=>v>=thr);
+  // drop runs shorter than one bar (2 halves) into their neighbours
+  for(let pass=0;pass<2;pass++){let i=0;while(i<hi.length){let j=i;while(j<hi.length&&hi[j]===hi[i])j++;if(j-i<2&&i>0&&j<hi.length)for(let q=i;q<j;q++)hi[q]=!hi[q];i=j}}
+  const f=hi.indexOf(true),l=hi.lastIndexOf(true),lab=new Array(n);
+  for(let i=0;i<n;i++){if(hi[i]){lab[i]='drop';continue}lab[i]=f<0||i<f?'intro':i>l?'outro':'break'}
+  // the loud part of a quiet stretch right before a drop is the build-up (up to 8 bars)
+  for(let i=0;i<n;i++){if(lab[i]==='drop'&&i>0&&lab[i-1]!=='drop'){let j=i-1;while(j>=0&&j>=i-16&&lab[j]!=='drop'&&Fu[j]>=fth)lab[j--]='build'}}
+  for(const[ix,v]of Object.entries(r.secOv2||{}))if(lab[+ix]!==undefined)lab[+ix]=v;
   SECC_[r.id]={key,lab};return lab;
 }
-function cycleSec(k,bar){const r=recOf(k);if(!r)return;const p=Math.floor(bar/8),lab=secOf(k);if(lab[p]==null)return;const nx=SECO[(SECO.indexOf(lab[p])+1)%SECO.length];
-  r.secOv=Object.assign({},r.secOv||{},{[p]:nx});if(!r.demo)dbPut('songs',r);toast('Bars '+(p*8+1)+'–'+(p*8+8)+' of '+S.songs[k].name+' marked as '+SECN[nx]+'. Tap again to change.')}
-function dropAt(k){const s=S.songs[k],lab=secOf(k);for(let p=0;p<lab.length;p++){if(lab[p]!=='drop')continue;const b=p*8;if(b<s.inBar)continue;return start(k)+(b-s.inBar)}return null}
-
+const secAt=(lab,bar)=>lab[Math.floor(bar*2)];
+function cycleSec(k,bar){const r=recOf(k);if(!r)return;const lab=secOf(k),i=Math.floor(bar*2);if(lab[i]==null)return;const cur=lab[i],nx=SECO[(SECO.indexOf(cur)+1)%SECO.length];
+  let a=i,b=i;while(a>0&&lab[a-1]===cur)a--;while(b<lab.length-1&&lab[b+1]===cur)b++;
+  const ov=Object.assign({},r.secOv2||{});for(let q=a;q<=b;q++)ov[q]=nx;r.secOv2=ov;if(!r.demo)dbPut('songs',r);
+  toast('Bars '+(+(a/2+1).toFixed(1))+'–'+(+((b+1)/2).toFixed(1))+' of '+S.songs[k].name+' marked as '+SECN[nx]+'. Tap again to change.')}
+function dropAt(k){const s=S.songs[k],lab=secOf(k);for(let i=0;i<lab.length;i++){if(lab[i]!=='drop'||(i>0&&lab[i-1]==='drop'))continue;const b=i/2;if(b<s.inBar)continue;return start(k)+(b-s.inBar)}return null}
 function renderArr(){
   const st=starts();
   $('#mixTitle').textContent=S.songs.length?`Your mix · ${S.songs.length} songs · ${fmtT(mixEnd()*spb())}`:'Your mix';
@@ -557,11 +570,11 @@ function drawLayer(){
     if(rc&&rc.pf){
       const p={f:rc.pf,l:rc.pl,rate:100},sb=sBar(k),step=(S.vb-S.va)/W,A=h/2-10;
       for(let x=0;x<W;x++){
-        const t=tOf(x),b=songBarAt(sg,t);if(b===null)continue;
-        if(sec.length){const lab=sec[Math.floor(b/8)];if(lab){c.fillStyle=SECC[lab];c.fillRect(x,y0+2,1,5)}}
+        const t=tOf(x);let b=songBarAt(sg,t),pre=false;if(b===null){if(!sg.length||t>=sg[0].t0)continue;b=sg[0].sb-(sg[0].t0-t);pre=true}
+        if(sec.length){const lab=secAt(sec,b);if(lab){c.fillStyle=SECC[lab];c.fillRect(x,y0+2,1,5)}}
         const sec2=s.offset+b*sb;if(sec2<0)continue;const i0=Math.floor(sec2*p.rate),i1=Math.max(i0+1,Math.floor((sec2+step*sb)*p.rate));
         let mf=0,ml=0;for(let q=i0;q<i1&&q<p.f.length;q++){if(p.f[q]>mf)mf=p.f[q];if(p.l[q]>ml)ml=p.l[q]}
-        const vol=lv(s.lanes.vol,1,t-st[k]),bass=lv(s.lanes.low,1,t-st[k]);c.globalAlpha=0.28+0.72*vol;
+        const vol=pre?0:lv(s.lanes.vol,1,t-st[k]),bass=lv(s.lanes.low,1,t-st[k]);c.globalAlpha=pre?0.16:0.28+0.72*vol;
         c.fillStyle=col;const hf=Math.min(1,mf*0.9)*A;c.fillRect(x,mid-hf,1,hf*2);
         c.fillStyle=bass>0.5?'#f3ead8':'#7d7566';const hl=Math.min(1,ml*1.3)*A*0.85;c.fillRect(x,mid-hl,1,hl*2);c.globalAlpha=1;
       }
@@ -575,7 +588,7 @@ function drawLayer(){
   ix.forEach((k,r)=>{if(r===0)return;const s=S.songs[k];if(!(s.tlen>0))return;const x0=xOf(st[k]),x1=xOf(st[k]+s.tlen),cur=k===ck;
     if(cur&&!S.fine){c.fillStyle='rgba(12,14,19,0.42)';if(x0>0)c.fillRect(0,RU,x0,H-RU);if(x1<W)c.fillRect(x1,RU,W-x1,H-RU)}
     c.strokeStyle=cur?'#ffffff':'rgba(255,255,255,0.35)';c.lineWidth=cur?2:1.5;rr(c,x0+1,RU+3,x1-x0-2,H-RU-6,10);c.stroke();
-    if(cur){c.fillStyle='#fff';const hy=(RU+H)/2-20;rr(c,x0-5,hy,10,40,5);c.fill();rr(c,x1-5,hy,10,40,5);c.fill()}});
+    if(cur&&S.fine){c.fillStyle='#fff';const hy=(RU+H)/2-20;rr(c,x1-5,hy,10,40,5);c.fill()}});
   // automation lines: simple mode shows volume and bass like Spotify, fine-tune shows the chosen lane with its points
   const lanes=S.fine?(S.lane==='loops'?[]:[S.lane]):['vol','low'];
   for(const q of lanes){const L=LN[q];
@@ -606,8 +619,8 @@ function draw(){
   const w=trWin(),bp=$('#trPlay');if(w&&!S.fine){const cxp=(xOf(w[0])+xOf(w[1]))/2;bp.hidden=cxp<24||cxp>W-24;bp.style.left=(cxp-26)+'px';bp.style.top=((RU+H)/2-26)+'px';bp.textContent=live?'■':'▶';bp.setAttribute('aria-label',live?'Stop':'Play the transition on a loop')}else bp.hidden=true;
 }
 function fitView(){const w=trWin();if(!w)return;const ix=selIdx();
-  if(ix.length>2){const a=start(ix[1])-6,b=start(ix[2])+S.songs[ix[2]].tlen+6;S.va=a;S.vb=Math.max(a+8,b)}
-  else{const L=Math.max(4,w[1]-w[0]),pad=Math.max(4,L*0.55);S.va=w[0]-pad;S.vb=w[1]+pad}dirty=true}
+  if(ix.length>2&&S.fine){const a=start(ix[1])-6,b=start(ix[2])+S.songs[ix[2]].tlen+6;S.va=a;S.vb=Math.max(a+8,b)}
+  else{const L=Math.max(4,w[1]-w[0]),pad=Math.max(6,L*0.45);S.va=w[0]-pad;S.vb=w[1]+pad}dirty=true}
 
 $('#toTr').onclick=()=>{const w=trWin();if(!w)return;seekTo(w[0]-4);const ww=S.vb-S.va;S.va=w[0]-6;S.vb=S.va+ww;dirty=true;draw()};
 
@@ -645,41 +658,39 @@ const snapT=(t,e)=>e&&e.altKey?t:sn(t);
 const sortL=k=>S.songs[k].lanes[S.lane].sort((a,b)=>a[0]-b[0]);
 // slide a song under the box: the first row moves the box the other way (and the view with it, so the box stays put on screen); other rows shift which part of that song plays
 function slide(dr,d){
-  const ix=selIdx(),r=dr.r;
-  if(r===0){const k=ix[1],tgt=Math.max(0,dr.e0-d),B=S.songs[k];if(tgt!==B.entry){const real=tgt-dr.e0;boxEdit(k,b=>{b.entry=tgt});S.va=dr.va+real;S.vb=dr.vb+real}
-    $('#sel').textContent=S.songs[ix[1]].name+' comes in at bar '+(+start(ix[1]).toFixed(2));return}
-  const s=S.songs[dr.k];let want=Math.max(dr.in0-(songBars(dr.k)-4),Math.min(d,dr.in0));const cur=dr.in0-s.inBar,diff=want-cur;if(!diff)return;
-  s.inBar-=diff;if(S.follow){for(const q of KEYS)s.lanes[q].forEach(p=>{p[0]+=diff});s.loops.forEach(l=>{l.at+=diff})}
-  $('#sel').textContent=s.inBar<=0&&d>0?'That is the very start of '+s.name+'. To bring it in later, drag the box instead.':s.name+' now plays from its bar '+(+s.inBar.toFixed(2))+' at the start of the box'+(S.follow?' (points follow)':'');
+  const ix=selIdx(),r=dr.r,p=S.pair||0;
+  const moveEntry=(kk,tgt)=>{tgt=Math.max(0,tgt);const B=S.songs[kk];if(tgt!==B.entry)boxEdit(kk,b=>{b.entry=tgt},S.follow)};
+  if(r<=p){const kk=ix[r+1];moveEntry(kk,dr.e[r+1]-d);if(!S.fine)fitView();$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
+  if(r>p+1){const kk=ix[r];moveEntry(kk,dr.e[r]+d);$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
+  const s=S.songs[dr.k];const want=Math.max(dr.in0-(songBars(dr.k)-4),Math.min(d,dr.in0+64)),cur=dr.in0-s.inBar,diff=want-cur;if(!diff)return;
+  s.inBar-=diff;if(S.follow){for(const q of KEYS)s.lanes[q].forEach(pt=>{pt[0]+=diff});s.loops.forEach(l=>{l.at+=diff})}
+  $('#sel').textContent=s.inBar<0?s.name+' starts '+(+(-s.inBar).toFixed(2))+' bars into the frame':s.name+' plays from its bar '+(+s.inBar.toFixed(2))+' at the start of the frame'+(S.follow?' (points follow)':'');
 }
 cv.addEventListener('pointerdown',e=>{
   cv.setPointerCapture(e.pointerId);const[x,y]=local(e);ptrs.set(e.pointerId,{x,y});
-  if(ptrs.size===2){const[a,b]=[...ptrs.values()];drag={pinch:true,d0:Math.abs(a.x-b.x)||1,va:S.va,vb:S.vb,cx:tOf((a.x+b.x)/2)};return}
+  if(ptrs.size===2&&S.fine){const[a,b]=[...ptrs.values()];drag={pinch:true,d0:Math.abs(a.x-b.x)||1,va:S.va,vb:S.vb,cx:tOf((a.x+b.x)/2)};return}
   if(Math.abs(x-xOf(livePos()))<9&&y<RU+40){drag={head:true};return}
   if(y<RU){drag={ruler:true,x0:x,va:S.va,vb:S.vb};return}
   const r=rowAt(y),k=kOfRow(r);if(k==null)return;const t=tOf(x);
   if(y<rowG(r).y0+11){drag={secTap:true,r,k,x0:x};return}
-  const bk=curIn(),B=S.songs[bk];
-  if(B&&B.tlen>0&&!(S.fine&&S.lane!=='loops'&&hit(r,x,y))){const X0=xOf(start(bk)),X1=xOf(start(bk)+B.tlen);
-    if(Math.abs(x-X0)<13){snap();drag={edge:'L',k:bk,t0:t,e0:B.entry,l0:B.tlen};return}
-    if(Math.abs(x-X1)<13){snap();drag={edge:'R',k:bk,t0:t,e0:B.entry,l0:B.tlen};return}}
+  const bk=curIn(),B=S.songs[bk],ent=selIdx().map(kk=>S.songs[kk].entry);
+  const base={r,k,x0:x,y0:y,t0:t,e:ent,in0:S.songs[k].inBar,va:S.va,vb:S.vb};
   if(S.fine){
-    if(S.lane==='loops'){drag={tap:true,r,k,x0:x,y0:y,loop:true,t0:t,e0:S.songs[ix1()].entry,in0:S.songs[k].inBar,va:S.va,vb:S.vb};return}
+    if(B&&B.tlen>0&&S.lane!=='loops'&&!hit(r,x,y)){const X1=xOf(start(bk)+B.tlen);if(Math.abs(x-X1)<13){snap();drag={edge:'R',k:bk,t0:t,e0:B.entry,l0:B.tlen};return}}
+    if(S.lane==='loops'){drag=Object.assign({tap:true,loop:true},base);return}
     const h=hit(r,x,y);
     if(h){const now=performance.now();
       if(lastTap.pt===h.pt&&now-lastTap.t<350){snap();h.pts.forEach(p=>delPt(k,p,true));markCustom(S.lane);selPt=null;showSel();changed();lastTap={t:0,pt:null};drag=null;return}
       lastTap={t:now,pt:h.pt};snap();selPt=h.pt;selRow=r;drag={h,r,k,moved:false};showSel();dirty=true;draw();return}
-    drag={tap:true,r,k,x0:x,y0:y,t0:t,e0:S.songs[ix1()].entry,in0:S.songs[k].inBar,va:S.va,vb:S.vb};return}
-  const inBox=bk!=null&&t>=start(bk)&&t<=start(bk)+B.tlen;
-  if(inBox){drag={box:true,k:bk,x0:x,t0:t,e0:B.entry};return}
-  drag={tap:true,simple:true,r,k,x0:x,y0:y,t0:t,e0:S.songs[ix1()].entry,in0:S.songs[k].inBar,va:S.va,vb:S.vb};
+    drag=Object.assign({tap:true},base);return}
+  drag=Object.assign({tap:true,simple:true},base);
 });
 const ix1=()=>selIdx()[1];
 cv.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)||!drag)return;const[x,y]=local(e);ptrs.set(e.pointerId,{x,y});
   if(drag.pinch){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()];const q=drag.d0/(Math.abs(a.x-b.x)||1);const w=Math.max(2,Math.min(600,(drag.vb-drag.va)*q));const f=(drag.cx-drag.va)/(drag.vb-drag.va);S.va=drag.cx-f*w;S.vb=S.va+w;dirty=true;draw();return}
   if(drag.head){seekTo(snapT(tOf(x),e),true);return}
-  if(drag.ruler){const dx=x-drag.x0;if(Math.abs(dx)>6||drag.pan){drag.pan=true;const w=drag.vb-drag.va;S.va=drag.va-dx/W*w;S.vb=S.va+w;dirty=true;draw()}return}
+  if(drag.ruler){const dx=x-drag.x0;if(S.fine&&(Math.abs(dx)>6||drag.pan)){drag.pan=true;const w=drag.vb-drag.va;S.va=drag.va-dx/W*w;S.vb=S.va+w;dirty=true;draw()}return}
   const q=e.shiftKey?0.25:1;
   if(drag.edge){const d=Math.round((tOf(x)-drag.t0)/q)*q,B=S.songs[drag.k];
     if(drag.edge==='R'){const nl=Math.max(1,drag.l0+d);if(nl!==B.tlen)boxEdit(drag.k,b=>{b.tlen=nl})}
@@ -693,7 +704,7 @@ cv.addEventListener('pointermove',e=>{
     drag.moved=true;sortL(k);showSel();dirty=true;draw();return}
   if(drag.tap){const dx=x-drag.x0;
     if(!drag.move&&Math.abs(dx)>8){drag.move=true;snap()}
-    if(drag.move){const d=Math.round((tOf(x)-drag.t0)/q)*q;slide(drag,d);dirty=true;draw()}}
+    if(drag.move){const d=Math.round(((x-drag.x0)/W*(drag.vb-drag.va))/q)*q;slide(drag,d);dirty=true;draw()}}
 });
 const up=e=>{
   ptrs.delete(e.pointerId);if(!drag)return;
@@ -703,7 +714,7 @@ const up=e=>{
   if(dr.edge){if(dr.moved){fitView();changed()}else hist.pop();return}
   if(dr.ruler){if(!dr.pan){const[x]=local(e);seekTo(snapT(tOf(x),e))}return}
   if(dr.secTap){const[x]=local(e);if(Math.abs(x-dr.x0)<8){const b=songBarAt(segs(dr.k),tOf(x));if(b!=null){cycleSec(dr.k,b);dirty=true;draw()}}return}
-  if(dr.move){changed();return}
+  if(dr.move){if(!S.fine)fitView();changed();return}
   const[x,y]=local(e),t=tOf(x);
   if(dr.box){seekTo(snapT(t,e));return}
   if(dr.tap){
@@ -713,7 +724,7 @@ const up=e=>{
     snap();addPt(dr.k,dr.r,snapT(t,e)-start(dr.k),vsnap(vOf(dr.r,y),e.altKey))}
 };
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();const[x]=local(e);if(e.ctrlKey||Math.abs(e.deltaY)>Math.abs(e.deltaX)){zoom(Math.exp(e.deltaY*0.002),tOf(x))}else{const w=S.vb-S.va;S.va+=e.deltaX/W*w;S.vb+=e.deltaX/W*w;dirty=true;draw()}},{passive:false});
+cv.addEventListener('wheel',e=>{if(!S.fine)return;e.preventDefault();const[x]=local(e);if(e.ctrlKey||Math.abs(e.deltaY)>Math.abs(e.deltaX)){zoom(Math.exp(e.deltaY*0.002),tOf(x))}else{const w=S.vb-S.va;S.va+=e.deltaX/W*w;S.vb+=e.deltaX/W*w;dirty=true;draw()}},{passive:false});
 function zoom(f,c){const w=Math.max(2,Math.min(600,(S.vb-S.va)*f));c=c??(S.va+S.vb)/2;const r=(c-S.va)/(S.vb-S.va);S.va=c-r*w;S.vb=S.va+w;dirty=true;draw()}
 $('#zi').onclick=()=>zoom(0.6);$('#zo').onclick=()=>zoom(1/0.6);
 let seekT=0;
@@ -793,9 +804,9 @@ function genRows(k,ids){
   for(const q of KEYS){if(a[q].length){A.lanes[q].push(...a[q].map(p=>[p[0]-so,p[1]]));A.lanes[q].sort((x,y)=>x[0]-y[0])}if(b[q].length){B.lanes[q].push(...b[q].map(p=>[p[0]-X,p[1]]));B.lanes[q].sort((x,y)=>x[0]-y[0])}}
 }
 // change a transition's box (entry and/or length); generated rows are redrawn for the new box, custom points inside the box move with it
-function boxEdit(k,fn){
+function boxEdit(k,fn,noMove){
   if(!(k>0))return fn(S.songs[k]);const B=S.songs[k],o=k-1,A=S.songs[o],ids=genIds(k);clearRows(k,ids);
-  const so=start(o),X0=start(k),E0=X0+B.tlen,e0=B.entry;fn(B);B.entry=Math.max(0,B.entry);B.tlen=Math.max(1,B.tlen);const d=B.entry-e0;
+  const so=start(o),X0=start(k),E0=X0+B.tlen,e0=B.entry;fn(B);B.entry=Math.max(0,B.entry);B.tlen=Math.max(1,B.tlen);const d=noMove?0:B.entry-e0;
   if(d){const inW=ab=>ab>=X0-1e-6&&ab<=E0+1e-6;
     for(const id of TRK.filter(i=>B.tr[i]==='custom')){for(const q of ROW[id].lanes){A.lanes[q].forEach(p=>{if(inW(p[0]+so))p[0]+=d});A.lanes[q].sort((x,y)=>x[0]-y[0])}if(id==='loop')A.loops.forEach(l=>{if(inW(l.at+so))l.at+=d})}}
   genRows(k,ids);B.vcur=-1;
