@@ -226,7 +226,7 @@ function tickSched(){
   if(!live)return;const pos=livePos(),hor=pos+Math.max(2,6/spb());
   S.songs.forEach((s,k)=>{if(overl(k,live.from,live.to)&&overl(k,pos-1,hor+1)){if(!schedSong(live.g,k,live.from,live.to,live.t0,hor))prep(k)}
     else if(overl(k,pos,pos+48))prep(k)});
-  if(live.lw&&pos>=live.lw[1]){const lw=live.lw;stop(true);S.play=lw[0];play()}
+  if(live.lw&&pos>=live.lw[1]){const lw=live.lw;stop(true);if(AB)abSwap();S.play=lw[0];play()}
   else if(tour&&pos>=tour.list[tour.i][1]){tour.i++;if(tour.i>=tour.list.length){stop();toast('That was every transition.')}else{stop(true);S.play=tour.list[tour.i][0];toast('Transition '+(tour.i+1)+' of '+tour.list.length);play()}}
 }
 let tour=null;
@@ -243,7 +243,9 @@ $('#play').onclick=play;
 $('#mvol').value=Math.round((S.master??1)*100);$('#mvol').oninput=e=>{S.master=+e.target.value/100;if(live)live.g.master.gain.setTargetAtTime(0.85*S.master*S.master,actx.currentTime,0.02);$('#mvol').setAttribute('aria-valuetext',e.target.value+'%');clearTimeout(mvT);mvT=setTimeout(save,400)};
 $('#loopBtn').onclick=()=>{S.loop=!S.loop;loopUI();if(live)restart();save()};
 function loopUI(){$('#loopBtn').textContent='⟲ Loop: '+(S.loop?'on':'off');$('#loopBtn').classList.toggle('on',S.loop);$('#loopBtn').hidden=S.view!=='trans'}
-function posText(p){$('#pos').textContent=fmtT(p*spb())+' · bar '+(Math.round(p*4)/4)}
+function posText(p){const nd=live?nextDrop(p):null;$('#pos').textContent=fmtT(p*spb())+' · bar '+(Math.round(p*4)/4)+(nd!=null?' · drop in '+Math.ceil(nd-p)+(Math.ceil(nd-p)===1?' bar':' bars'):'')}
+// bars-to-drop countdown: the next detected drop of any song that is playing (within 32 bars)
+function nextDrop(p){let best=null;S.songs.forEach((s,k)=>{if(!audible(k))return;const st=start(k);for(const b of mainDrops(k)){const t=st+b-(s.inBar||0);if(t>p+0.05&&t-p<=32&&songBarAt(segs(k),t)!=null&&(best==null||t<best))best=t}});return best}
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
@@ -385,6 +387,8 @@ function drawOv(){
   });
   S.songs.forEach((s,k)=>{if(!k||!(s.tlen>0))return;const x0=X(st[k]),x1=X(st[k]+s.tlen);if(x1<0||x0>w)return;oc.fillStyle='rgba(255,255,255,.07)';rr(oc,x0,ORU,x1-x0,h-ORU-2,7);oc.fill();oc.strokeStyle='rgba(255,255,255,.75)';oc.lineWidth=1.5;oc.stroke();
     if(x1-x0>44){oc.fillStyle='#e9edf4';oc.font='700 11px Inter';const t=s.tlen+' bars',tw=oc.measureText(t).width;oc.fillText(t,(x0+x1-tw)/2,h-8)}});
+  if(S.showE){const step=Math.max(0.5,(b-a)/w*4),pts=[];let mx=0;for(let t=Math.max(0,a);t<=Math.min(b,mixEnd());t+=step){const v=mixEnergy(t);pts.push([t,v]);mx=Math.max(mx,v)}
+    if(pts.length>1&&mx>0){oc.strokeStyle='rgba(255,255,255,.85)';oc.lineWidth=2;oc.beginPath();pts.forEach(([t,v],i)=>{const x=X(t),y=h-6-(v/mx)*(h-ORU-14);i?oc.lineTo(x,y):oc.moveTo(x,y)});oc.stroke();oc.fillStyle='#fff';oc.font='600 11px Inter';oc.fillText('energy',6,ORU+12)}}
   oc.fillStyle='#2fe08a';oc.fillRect(X(livePos())-1,0,2,h);
   posText(livePos());aTools();
 }
@@ -597,9 +601,9 @@ function renderTr(){
   if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();showSel()}
   $('#ldeck').innerHTML=ix.map(kk=>`<option value="${kk}">${esc(S.songs[kk].name)}</option>`).join('');
   $('#trPrev').disabled=ix[1]<=1;$('#trNext').disabled=last>=S.songs.length-1;
-  dropPickUI(k);rowsPanel();versUI();loopUI();szUI();triUI();rateUI();sizeCv();dirty=true;draw();
+  dropPickUI(k);rowsPanel();versUI();loopUI();szUI();triUI();rateUI();abUI();sizeCv();dirty=true;draw();
 }
-function sizeCv(){const n=selIdx().length,ph=innerWidth<700;const h=S.fine?Math.min(innerHeight*0.62,n*(ph?150:170)+RU):n*(ph?112:140)+RU;if(Math.abs(cv.clientHeight-h)>1)cv.style.height=h+'px'}
+function sizeCv(){const n=selIdx().length,ph=innerWidth<700;const h=document.body.classList.contains('bigtr')?Math.max(200,innerHeight-(document.querySelector('body>header')?.offsetHeight||60)-150):S.fine?Math.min(innerHeight*0.62,n*(ph?150:170)+RU):n*(ph?112:140)+RU;if(Math.abs(cv.clientHeight-h)>1)cv.style.height=h+'px'}
 $('#pairs').onclick=e=>{const b=e.target.closest('[data-pair]');if(!b)return;S.pair=+b.dataset.pair;fitView();renderTr()};
 // drops = 4-bar phrase starts where the bass jumps to near full after a quieter stretch, at least 16 bars apart
 const DROPC={};
@@ -705,6 +709,33 @@ $('#cpAll').onclick=()=>{const b=$('#cpAll');if(b.dataset.sure!=='1'){b.dataset.
 function tracklist(){const st=starts(),sp=spb();return S.songs.map((s,k)=>{if(k&&s.split&&S.songs[k-1].songId===s.songId)return null;const t=k?st[k]+Math.min(s.tlen||0,16)/2:0;return fmtT(t*sp)+'  '+s.name}).filter(Boolean).join('\n')}
 $('#exList').onclick=async()=>{const txt=(S.mixName?S.mixName+'\n\n':'')+tracklist();$('#tlOut').hidden=false;$('#tlOut').value=txt;
   try{await navigator.clipboard.writeText(txt);toast('Tracklist copied.')}catch(e){$('#tlOut').select();toast('Tracklist below: select and copy it.')}};
+// ---------- energy curve: per bar, each song's bass+mids energy x its volume line, summed ----------
+const SE={};function songE(k){const r=recOf(k),s=S.songs[k];if(!r||!r.pf)return[];const key=r.id+'@'+s.bpm+'@'+s.offset;if(SE[r.id]&&SE[r.id].key===key)return SE[r.id].v;
+  const sb=sBar(k),nb=Math.floor((r.dur-s.offset)/sb),v=[];for(let b=0;b<nb;b++){const i0=Math.max(0,Math.floor((s.offset+b*sb)*100)),i1=Math.min(r.pf.length,Math.floor((s.offset+(b+1)*sb)*100));let m=0;for(let q=i0;q<i1;q++)m+=r.pf[q];v.push(m/Math.max(1,i1-i0))}
+  SE[r.id]={key,v};return v}
+function mixEnergy(t){let e=0;S.songs.forEach((s,k)=>{if(!audible(k))return;const sb=songBarAt(segs(k),t);if(sb==null)return;const E=songE(k),v=E[Math.floor(sb)]||0,vol=lv(s.lanes.vol,1,t-start(k));e+=v*vol*vol*trim(k)});return e}
+$('#ovE').onclick=()=>{S.showE=!S.showE;$('#ovE').classList.toggle('on',!!S.showE);drawOv();save()};$('#ovE').classList.toggle('on',!!S.showE);
+// ---------- fit the mix to a target length: every song comes in earlier or later by the same amount ----------
+$('#tgtGo').onclick=()=>{const min=+$('#tgtMin').value;if(!(min>0))return toast('Type a length in minutes first.');if(S.songs.length<2)return toast('Add at least two songs first.');
+  snap();const T=min*60/spb();for(let it=0;it<3;it++){const L=soundEnd(),n=S.songs.length-1,per=(L-T)/n;if(Math.abs(L-T)<2)break;
+    for(let k=1;k<S.songs.length;k++){const B=S.songs[k],pl=songEnd(k-1)-start(k-1),ne=Math.round((B.entry-per)/4)*4,cl=Math.max(16,Math.min(pl-Math.min(8,B.tlen||8),ne));if(cl!==B.entry)boxEdit(k,b=>{b.entry=cl})}}
+  const got=soundEnd()*spb()/60;renderAll();changed();toast('The mix is now '+got.toFixed(1)+' minutes'+(Math.abs(got-min)>0.5?' (as close as the songs allow; add or remove a song to get nearer)':'')+'. Undo puts it back.')};
+// ---------- big editor (best with the phone turned sideways) ----------
+$('#bigEd').onclick=()=>{const on=!document.body.classList.contains('bigtr');document.body.classList.toggle('bigtr',on);$('#bigEd').textContent=on?'✕ Exit big editor':'⤢ Big editor';sizeCv();resize();if(on)window.scrollTo(0,0)};
+addEventListener('resize',()=>{if(document.body.classList.contains('bigtr')){sizeCv();resize()}});
+// ---------- A/B compare: loop the transition, swapping between two presets on every pass ----------
+let AB=null;
+function abOpts(){return[['cur','As it is now'],...PRESETS.map(p=>[p[0],p[1]]),...MYP.map(m=>['my:'+m.id,'★ '+m.name])]}
+function abApply(k,id){const B=S.songs[k];if(id==='cur'){trApply(k,JSON.parse(JSON.stringify(AB.orig)));return}
+  if(id.startsWith('my:')){const m=MYP.find(x=>x.id===id.slice(3));if(!m)return;const d=JSON.parse(JSON.stringify(m.d));d.entry=B.entry;d.inBar=B.inBar;d.lmode=null;trApply(k,d);B.mypre=m.id;return}
+  trApply(k,JSON.parse(JSON.stringify(AB.orig)));setPreset(k,id)}
+function abUI(){const o=abOpts().map(([v,n])=>`<option value="${v}">${esc(n)}</option>`).join('');const a=$('#abA'),b=$('#abB'),va=a.value,vb=b.value;a.innerHTML=o;b.innerHTML=o;a.value=va||'cur';b.value=vb||'bass';
+  $('#abGo').hidden=!!AB;$('#abKeepA').hidden=$('#abKeepB').hidden=!AB;$('#abNow').textContent=AB?'Now playing: '+(AB.ph?'B':'A'):''}
+function abSwap(){AB.ph=1-AB.ph;abApply(AB.k,AB.ph?AB.b:AB.a);toast('Now playing '+(AB.ph?'B':'A'));abUI()}
+$('#abGo').onclick=()=>{const k=curIn();if(k==null)return;const w=trWin();if(!w)return;snap();AB={k,a:$('#abA').value,b:$('#abB').value,ph:0,orig:trData(k),loop0:S.loop};
+  S.loop=true;loopUI();abApply(k,AB.a);if(live)stop(true);S.play=w[0]-4;play();abUI();draw();toast('Playing A. It switches to B on the next pass.')};
+const abKeep=w=>{if(!AB)return;stop();const k=AB.k;abApply(k,w==='a'?AB.a:AB.b);S.loop=AB.loop0;AB=null;loopUI();fitView();renderTr();changed();toast('Kept '+w.toUpperCase()+'.')};
+$('#abKeepA').onclick=()=>abKeep('a');$('#abKeepB').onclick=()=>abKeep('b');
 // ---------- my presets: a transition's shape (length, rows, points, loops) saved by name, usable on any pair and in any mix ----------
 let MYP=[];try{MYP=JSON.parse(localStorage.getItem('mixlab_mypresets')||'[]')}catch(e){}
 let mpOpen=false;const saveMyp=()=>{try{localStorage.setItem('mixlab_mypresets',JSON.stringify(MYP))}catch(e){}dbPut('kv',MYP,'mypresets')};
@@ -749,7 +780,7 @@ function rowsPanel(){
   const ix=selIdx();
   $('#rows').innerHTML=ix.map(k=>{const s=S.songs[k];return `<div class="rowc" style="--sc:${COLS[k%3]}" data-k="${k}">
     <div><b>${esc(s.name)}</b> <span class="hint" data-st="${k}"></span></div>
-    <div class="tools"><label class="hint" style="margin:0">BPM</label><input type="number" step="0.01" value="${s.bpm}" data-f="bpm"><button class="xs" data-a="half">½×</button><button class="xs" data-a="dbl">2×</button>
+    <div class="tools"><label class="hint" style="margin:0">BPM</label><input type="number" step="0.01" value="${s.bpm}" data-f="bpm"><button class="xs" data-a="half">½×</button><button class="xs" data-a="dbl">2×</button><button class="xs" data-a="bar1" title="Put the playhead on a downbeat (the first beat of a bar) in this song, then tap">Playhead = a bar start</button>
     <label class="hint" style="margin:0">Beat grid</label><button class="xs" data-a="nb-">◀ beat</button><button class="xs" data-a="nb+">beat ▶</button><button class="xs" data-a="nf-">◀ 10ms</button><button class="xs" data-a="nf+">10ms ▶</button>
     <label class="hint" style="margin:0">Key shift</label><button class="xs" data-a="semi-">−1</button><span class="hint" style="margin:0">${s.semi?(s.semi>0?'+':'')+s.semi:'0'} → ${esc(keyOf(k)||'?')}</span><button class="xs" data-a="semi+">+1</button>
     <label class="hint" style="margin:0">Starts from its bar</label><input type="number" step="1" value="${s.inBar}" data-f="inBar"></div></div>`}).join('');
@@ -766,6 +797,7 @@ function rowsStatus(){
 $('#rows').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const k=+b.closest('[data-k]').dataset.k,s=S.songs[k],a=b.dataset.a;
   snap();const beat=60/s.bpm;
   if(a==='semi-'||a==='semi+'){s.semi=Math.max(-6,Math.min(6,(s.semi||0)+(a==='semi+'?1:-1)));rowsPanel();renderTr();restart();changed();return}
+  if(a==='bar1'){const pb=songBarAt(segs(k),live?livePos():S.play);if(pb==null){hist.pop();return toast('Move the playhead onto '+s.name+' first.')}const fr=pb-Math.round(pb);s.offset+=fr*sBar(k);keepGrid(k);rowsPanel();changed();return toast('Beat grid moved by '+Math.round(fr*sBar(k)*1000)+' ms: the playhead is now on a bar start of '+s.name+'.')}
   if(a==='half')s.bpm=+(s.bpm/2).toFixed(2);if(a==='dbl')s.bpm=+(s.bpm*2).toFixed(2);
   if(a==='nb-')s.offset-=beat;if(a==='nb+')s.offset+=beat;if(a==='nf-')s.offset-=0.01;if(a==='nf+')s.offset+=0.01;
   keepGrid(k);rowsPanel();changed()});

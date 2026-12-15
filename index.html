@@ -92,6 +92,7 @@ code{overflow-wrap:anywhere}
 .pchip.my{border-color:#ffd166}.pchip.add,.pchip.del{background:none;border-style:dashed;color:#8c95a8}
 .rate{display:flex;gap:2px;margin-top:2px}.rate .star{min-height:28px;padding:0 3px;background:none;border:0;color:#ffd166;font-size:18px;line-height:1}
 .sug{border:1px dashed #303850;border-radius:12px;padding:8px 10px;margin-bottom:10px}
+body.bigtr section:not(#tr){display:none!important}body.bigtr header h1,body.bigtr header .views,body.bigtr header .mv{display:none!important}body.bigtr header{padding-top:4px;padding-bottom:4px}body.bigtr #rate,body.bigtr #trSub{display:none}body.bigtr #tr{margin:0;padding:6px 8px}body.bigtr main{padding:0}
 .szrow span{font-weight:500;background:none;padding:0 4px;min-width:72px;text-align:center;color:#8c95a8}
 button.round{border-radius:22px;width:44px;padding:0;font-size:20px}
 .center{text-align:center}
@@ -126,10 +127,10 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <section id="arr">
   <div class="tools" style="margin-bottom:10px"><select id="mixSel" aria-label="Your saved mixes" style="width:auto;flex:1 1 180px;max-width:320px"></select><input type="text" id="mixName" aria-label="Mix name" style="width:auto;flex:1 1 140px;max-width:220px"><button class="sm" id="mixNew">+ New mix</button><button class="sm" id="mixDup">Duplicate</button><button class="sm" id="mixDel">Delete mix</button></div>
   <h2 id="mixTitle">Your mix</h2>
-  <div class="tools" style="margin-bottom:8px"><button class="sm pri" id="autoMix">✦ Auto mix</button><select id="autoMode" aria-label="What auto mix changes" style="width:auto"><option value="all">Sort songs + set up transitions</option><option value="tr">Keep my order, set up transitions</option></select><select id="autoStyle" aria-label="Transition style for auto mix" style="width:auto"><option value="swap">Style: bass swaps</option><option value="double">Style: double drops</option></select></div>
+  <div class="tools" style="margin-bottom:8px"><button class="sm pri" id="autoMix">✦ Auto mix</button><select id="autoMode" aria-label="What auto mix changes" style="width:auto"><option value="all">Sort songs + set up transitions</option><option value="tr">Keep my order, set up transitions</option></select><select id="autoStyle" aria-label="Transition style for auto mix" style="width:auto"><option value="swap">Style: bass swaps</option><option value="double">Style: double drops</option></select><span class="grow"></span><label class="hint" style="margin:0" for="tgtMin">Target length</label><input type="number" id="tgtMin" min="1" step="1" placeholder="min" style="width:80px"><button class="sm" id="tgtGo">Fit to length</button></div>
   <div class="tools" id="autoVers" hidden style="margin-bottom:8px"></div>
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
-  <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
+  <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm" id="ovE">Energy</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
     <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aDrop" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
   <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition.</p>
   <div class="list" id="mixlist"></div>
@@ -153,7 +154,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div id="sel"></div>
   <div id="simpleBox">
     <div class="lenrow"><button class="sm" id="trReset" aria-label="Back to the start of the transition">⇤ Start</button><button class="round" id="lenDn" aria-label="Shorter transition">−</button><span id="lenTxt">16 bars</span><button class="round" id="lenUp" aria-label="Longer transition">+</button></div>
-    <div class="lenrow szrow"><button class="round" id="szo" aria-label="Zoom out">−</button><span id="szTxt">Zoom</span><button class="round" id="szi" aria-label="Zoom in">+</button><button class="sm" id="szFit" hidden>Fit</button></div>
+    <div class="lenrow szrow"><button class="round" id="szo" aria-label="Zoom out">−</button><span id="szTxt">Zoom</span><button class="round" id="szi" aria-label="Zoom in">+</button><button class="sm" id="szFit" hidden>Fit</button><button class="sm" id="bigEd">⤢ Big editor</button></div>
     <p class="hint center">The frame stays still. Slide either song left or right to choose <b>where</b> they meet. Use − + to make the transition longer or shorter (it grows at the end). The faded part of a song is what comes before it starts playing.</p>
   </div>
   <div id="headBot"></div>
@@ -181,6 +182,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <button class="toggle" id="phrase" role="switch"><span>Phrase snap: keep both songs' 8-bar phrases in step when sliding</span><i></i></button>
   <button class="toggle" id="follow" role="switch"><span>Points move with a song when you slide it</span><i></i></button>
   <div class="tools vers" style="margin-top:10px"><span class="hint" style="margin:0">Versions</span><span id="vers" class="chips"></span><button class="sm" id="vSave">+ Save as new version</button><button class="sm" id="vUpd" hidden>Update</button></div>
+  <div class="tools" style="margin-top:8px"><span class="hint" style="margin:0">Compare</span><select id="abA" aria-label="Option A" style="width:auto"></select><span class="hint" style="margin:0">vs</span><select id="abB" aria-label="Option B" style="width:auto"></select><button class="sm pri" id="abGo">▶ A/B</button><button class="sm" id="abKeepA" hidden>Keep A</button><button class="sm" id="abKeepB" hidden>Keep B</button><span class="hint" id="abNow" style="margin:0"></span></div>
   <div class="tools" style="margin-top:8px"><button class="sm" id="cpNext">Copy to the next transition</button><button class="sm" id="cpAll">Copy to all transitions</button></div>
   <details class="more"><summary>Song tools: tempo, beat grid, start bar</summary><div class="list" id="rows"></div></details>
 </section>
@@ -236,7 +238,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=15"></script>
+<script src="js/app.js?v=16"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
