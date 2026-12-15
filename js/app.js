@@ -472,6 +472,36 @@ function reorder(fn){
     const pl=songEnd(k-1)-start(k-1);B.entry=Math.max(8,Math.floor((pl-32)/4)*4);B.tlen=B.tlen>0?B.tlen:16;B.split=false;B.customSave=B.dropSave=B.dpick=null;B.vers=[];B.vcur=-1;B.lmode=null;
     B.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'bass')}
 }
+// ---------- auto mix: order by key, BPM and energy, then set up every transition ----------
+function dropRuns(k){const l=secOf(k),o=[];let i=0;while(i<l.length){if(l[i]!=='drop'){i++;continue}let j=i;
+    while(j<l.length){if(l[j]==='drop'){j++;continue}let g=j;while(g<l.length&&l[g]!=='drop')g++;if(g<l.length&&g-j<4){j=g;continue}break}
+    if(j-i>=16)o.push([i/2,j/2]);i=j}return o}
+function pairCost(ra,rb){const ka=ra?.key?.camelot,kb=rb?.key?.camelot;let c=0;
+  if(ka&&kb){if(!keyOk(ka,kb)){const na=camNum(ka),nb=camNum(kb),d=Math.min((na-nb+12)%12,(nb-na+12)%12);c+=d<=2&&ka.slice(-1)===kb.slice(-1)?1.5:3}}else c+=1;
+  c+=Math.abs((ra?.bpm||174)-(rb?.bpm||174))*0.4;
+  if(ra?.lufs!=null&&rb?.lufs!=null){const d=rb.lufs-ra.lufs;c+=d<-1?(-d-1)*0.3:0}return c}
+function bestOrder(recs){const n=recs.length;if(n<3)return recs.map((_,i)=>i);const C=recs.map(a=>recs.map(b=>pairCost(a,b)));
+  const tot=o=>o.reduce((t,v,i)=>i?t+C[o[i-1]][v]:t,0)+(recs[o[0]]?.lufs??0)*0.02;let best=null,bc=1e9;
+  if(n<=8){const perm=(o,left)=>{if(!left.length){const t=tot(o);if(t<bc){bc=t;best=o.slice()}return}
+      if(tot(o)>=bc)return;left.forEach((v,i)=>{o.push(v);perm(o,left.filter((_,j)=>j!==i));o.pop()})};perm([],recs.map((_,i)=>i))}
+  else for(let s0=0;s0<n;s0++){const o=[s0],used=new Set(o);while(o.length<n){let bj=-1,bv=1e9;for(let j=0;j<n;j++)if(!used.has(j)&&C[o[o.length-1]][j]<bv){bv=C[o[o.length-1]][j];bj=j}o.push(bj);used.add(bj)}
+      const t=tot(o);if(t<bc){bc=t;best=o}}
+  return best}
+function autoPair(k){const A=S.songs[k-1],B=S.songs[k],ra=dropRuns(k-1),rb=dropRuns(k),pl=songEnd(k-1)-start(k-1);
+  // the next song starts as the outgoing song's last drop ends, and its intro runs until its own first drop
+  const dB=rb.length?rb[0][0]:16,L=LADDER.find(v=>v>=Math.min(32,Math.max(8,dB)))||16;
+  let e=ra.length?ra[ra.length-1][1]-A.inBar:pl-32;e=Math.max(8,Math.floor(Math.min(e,pl-L)/4)*4);
+  B.inBar=0;B.entry=e;B.tlen=L;B.split=false;B.customSave=B.dropSave=B.dpick=null;B.vers=[];B.vcur=-1;B.lmode=null;
+  B.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'auto')}
+function autoMix(reord){if(S.songs.length<2)return toast('Add at least two songs first.');
+  if(S.songs.some(s=>s.split))return toast('Auto mix skips mixes with split songs. Remove the split parts first.');
+  if(S.songs.some((s,k)=>!recOf(k)))return toast('Wait until every song has finished analysing.');
+  snap();memoAll();for(let k=1;k<S.songs.length;k++)if(S.songs[k].tlen>0)clearRows(k,TRK);
+  if(reord){const ord=bestOrder(S.songs.map((_,k)=>recOf(k)));S.songs=ord.map(i=>S.songs[i])}
+  S.songs[0].entry=0;S.songs[0].inBar=S.songs[0].inBar||0;for(let k=1;k<S.songs.length;k++)autoPair(k);
+  let clash=0;for(let k=1;k<S.songs.length;k++)if(!keyOk(recOf(k-1)?.key?.camelot,recOf(k)?.key?.camelot))clash++;
+  fixSel();renderAll();changed();toast((reord?'Songs sorted and ':'')+(S.songs.length-1)+' transitions set up'+(clash?' · '+clash+' key clash'+(clash>1?'es':'')+' (echo out used)':' · all keys match')+'. Undo brings back your old mix.')}
+$('#autoMix').onclick=()=>autoMix($('#autoMode').value==='all');
 function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)})}
 $('#mixlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -1100,6 +1130,6 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
+window.__mix={S:()=>S,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }
