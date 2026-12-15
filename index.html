@@ -120,7 +120,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <section id="arr">
   <h2 id="mixTitle">Your mix</h2>
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
-  <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><span class="grow"></span>
+  <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm pri" id="playAll">▶ Play all transitions</button><span class="grow"></span>
     <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aDrop" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
   <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition. Colours along the bottom: <span style="color:#ff5d5d">drop</span>, <span style="color:#ffd166">build-up</span>, <span style="color:#5aa9ff">breakdown</span>, grey intro and outro.</p>
   <div class="list" id="mixlist"></div>
@@ -159,6 +159,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
     </div>
     <p class="hint">Tap to add a point and drag to move it. Hard cuts have a square handle that slides the cut. Double-tap a point to delete it. Hold Alt to place freely. Editing points sets this row to Custom.</p>
   </div>
+  <button class="sm" id="dropBtn" style="width:100%;margin-top:10px">⇵ Line up drops (double drop)</button>
   <button class="dashed" id="triBtn">+ Add the next song (triple drop)</button>
   <div class="divlabel">Presets</div>
   <div class="chips" id="presets"></div>
@@ -217,7 +218,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=6"></script>
+<script src="js/app.js?v=7"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
 </html>

@@ -193,8 +193,10 @@ function tickSched(){
   S.songs.forEach((s,k)=>{if(overl(k,live.from,live.to)&&overl(k,pos-1,hor+1)){if(!schedSong(live.g,k,live.from,live.to,live.t0,hor))prep(k)}
     else if(overl(k,pos,pos+48))prep(k)});
   if(live.lw&&pos>=live.lw[1]){const lw=live.lw;stop(true);S.play=lw[0];play()}
+  else if(tour&&pos>=tour.list[tour.i][1]){tour.i++;if(tour.i>=tour.list.length){stop();toast('That was every transition.')}else{stop(true);S.play=tour.list[tour.i][0];toast('Transition '+(tour.i+1)+' of '+tour.list.length);play()}}
 }
-function stop(keep){if(!live)return;clearInterval(live.timer);live.g.srcs.forEach(s=>{try{s.stop()}catch(e){}});const m=live.g.master;setTimeout(()=>m.disconnect(),60);if(!keep)S.play=livePos();live=null;$('#play').textContent='▶ Play';draw();drawOv()}
+let tour=null;
+function stop(keep){if(!keep&&tour){tour=null;$('#playAll').textContent='▶ Play all transitions'}if(!live)return;clearInterval(live.timer);live.g.srcs.forEach(s=>{try{s.stop()}catch(e){}});const m=live.g.master;setTimeout(()=>m.disconnect(),60);if(!keep)S.play=livePos();live=null;$('#play').textContent='▶ Play';draw();drawOv()}
 const livePos=()=>live?live.from+Math.max(0,actx.currentTime-live.t0)/spb():S.play;
 function restart(){if(!live)return;const p=livePos();stop(true);S.play=p;play()}
 function tick(){if(!live)return;const p=livePos();
@@ -332,11 +334,13 @@ let od=null;
 const ovLocal=e=>{const r=ovc.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top,r.width,r.height]};
 ovc.addEventListener('pointerdown',e=>{
   ovc.setPointerCapture(e.pointerId);const[x,y,w,h]=ovLocal(e),[a,b]=ovRange(),t=a+x/w*(b-a),lh=(h-ORU-4)/3,X=tt=>(tt-a)/(b-a)*w;
-  if(y<ORU){od={ruler:true,x0:x,a,b,w};return}
+  const phx=X(livePos());
+  if(Math.abs(x-phx)<12||y<ORU){od={head:true,a,b,w};seekTo(looseT(t,a,b,w),true);return}
   const row=Math.max(0,Math.min(2,Math.floor((y-ORU)/lh)));let k=-1;
   S.songs.forEach((s,i)=>{if(i%3!==row)return;const g=segs(i);if(!g.length)return;if(x>=X(g[0].t0)-12&&x<=X(g[g.length-1].t1)+12)k=(k<0||S.songs[i].uid===S.asel)?i:k});
   const tb=S.songs.findIndex((s,i)=>i>0&&s.tlen>0&&t>=start(i)&&t<=start(i)+s.tlen);
   if(k<0){od={empty:true,x0:x,t,tb,w,a,b};return}
+
   const g=segs(k),x0=X(g[0].t0),x1=X(g[g.length-1].t1),s=S.songs[k];
   const isSel=s.uid===S.asel;
   if(isSel&&Math.abs(x-x0)<14){snap();if(k>0)clearRows(k,genIds(k));od={trimL:true,k,t0:t,done:0,w,a,b};return}
@@ -344,6 +348,8 @@ ovc.addEventListener('pointerdown',e=>{
   od={body:true,k,x0:x,t0:t,e0:s.entry,tb,w,a,b};
 });
 ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+x/od.w*(od.b-od.a),q=e.shiftKey?0.25:1,d=Math.round((t-(od.t0??t))/q)*q;
+  if(od.head){seekTo(looseT(t,od.a,od.b,od.w),true);return}
+  if(od.empty){const dx=x-od.x0;if(Math.abs(dx)>6||od.pan){od.pan=true;const ww=od.b-od.a;S.ova=od.a-dx/od.w*ww;S.ovb=S.ova+ww;drawOv()}return}
   if(od.ruler){const dx=x-od.x0;if(Math.abs(dx)>6||od.pan){od.pan=true;const ww=od.b-od.a;S.ova=od.a-dx/od.w*ww;S.ovb=S.ova+ww;drawOv()}return}
   if(od.trimL){const got=trimStart(od.k,d-od.done);od.done+=got;drawOv();toast(S.songs[od.k].name+' now starts from its bar '+(+S.songs[od.k].inBar.toFixed(2)));return}
   if(od.trimR){const s=S.songs[od.k];s.end=Math.max(4,od.end0+d);drawOv();toast(s.name+' ends after '+(+s.end.toFixed(2))+' bars');return}
@@ -351,20 +357,23 @@ ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+
     if(od.move){const tgt=Math.max(0,od.e0+d),B=S.songs[od.k];if(tgt!==B.entry)boxEdit(od.k,B=>{B.entry=tgt});drawOv();toast(B.name+' comes in at bar '+start(od.k))}}
 });
 const oup=e=>{if(!od)return;const o=od;od=null;
-  if(o.ruler){if(!o.pan){const[x]=ovLocal(e);seekTo(Math.max(0,Math.round(o.a+x/o.w*(o.b-o.a))))}return}
+  if(o.head){const[x]=ovLocal(e);seekTo(looseT(o.a+x/o.w*(o.b-o.a),o.a,o.b,o.w));return}
+  if(o.empty&&o.pan)return;
   if(o.trimL){if(o.k>0)genRows(o.k,genIds(o.k));changed();return}
   if(o.trimR){changed();return}
   if(o.body&&o.move){changed();return}
   if(o.body||o.empty){
     if(o.tb>0&&(o.empty||o.body)){const[x]=ovLocal(e),t=o.a+x/o.w*(o.b-o.a);if(t>=start(o.tb)&&t<=start(o.tb)+S.songs[o.tb].tlen&&o.body&&S.songs[o.k].uid===S.asel){openTrans(o.tb);return}}
     if(o.body){S.asel=S.songs[o.k].uid;drawOv();toast('Selected '+S.songs[o.k].name+'. Drag its white edges to trim, or tap a box to edit that transition.')}
-    else{S.asel=null;seekTo(Math.max(0,Math.round(o.t)))}}
+    else{S.asel=null;seekTo(looseT(o.t,o.a,o.b,o.w))}}
 };
 ovc.addEventListener('pointerup',oup);ovc.addEventListener('pointercancel',oup);
 ovc.addEventListener('wheel',e=>{e.preventDefault();const[x,,w]=ovLocal(e),[a,b]=ovRange(),c=a+x/w*(b-a);if(e.ctrlKey||Math.abs(e.deltaY)>Math.abs(e.deltaX)){const f=Math.exp(e.deltaY*0.002),nw=Math.max(8,(b-a)*f),r=(c-a)/(b-a);S.ova=c-r*nw;S.ovb=S.ova+nw}else{const ww=b-a;S.ova=a+e.deltaX/w*ww;S.ovb=S.ova+ww}drawOv()},{passive:false});
 new ResizeObserver(()=>drawOv()).observe(ovc);
 const ovZoom=f=>{const[a,b]=ovRange(),c=S.asel&&aselK()>=0?start(aselK()):(a+b)/2,nw=Math.max(8,(b-a)*f),r=Math.max(0,Math.min(1,(c-a)/(b-a)));S.ova=c-r*nw;S.ovb=S.ova+nw;drawOv()};
 $('#ovZi').onclick=()=>ovZoom(0.6);$('#ovZo').onclick=()=>ovZoom(1/0.6);$('#ovFit').onclick=()=>{S.ova=S.ovb=null;drawOv()};
+// snap to a bar line only when within a few pixels of it, else move freely by quarter beats
+function looseT(t,a,b,w){const ppb=w/(b-a),bar=Math.round(t);const q=Math.abs(t-bar)*ppb<Math.min(7,ppb*0.2)?bar:Math.round(t*16)/16;return Math.max(0,q)}
 function trimStart(k,diff){const s=S.songs[k],lo=Math.min(0,s.inBar);if(s.inBar+diff<lo)diff=lo-s.inBar;const len=songEnd(k)-start(k);if(diff>len-4)diff=Math.max(0,len-4);if(!diff)return 0;
   s.inBar+=diff;for(const q of KEYS)s.lanes[q].forEach(p=>{p[0]-=diff});s.loops.forEach(l=>{l.at-=diff});if(s.end!=null)s.end-=diff;
   if(k>0)s.entry+=diff;if(S.songs[k+1])S.songs[k+1].entry-=diff;return diff}
@@ -377,6 +386,9 @@ function splitAt(k,p){
   n.end=s.end!=null?s.end-rel:null;s.end=rel;if(S.songs[k+1])S.songs[k+1].entry-=rel;
   S.songs.splice(k+1,0,n);S.asel=n.uid;renderAll();changed();toast('Split '+s.name+' in two. Each part can be moved, trimmed or removed.');
 }
+function playAll(){if(tour){stop();return}const list=S.songs.map((x,k)=>k).filter(k=>k>0&&S.songs[k].tlen>0).map(k=>[Math.max(0,start(k)-8),start(k)+S.songs[k].tlen+8]);
+  if(!list.length)return toast('Add at least two songs to the mix first.');if(live)stop(true);tour={list,i:0};S.play=list[0][0];$('#playAll').textContent='■ Stop';toast('Transition 1 of '+list.length+'. Each plays with 8 bars either side.');play()}
+$('#playAll').onclick=playAll;
 function aTools(){const k=aselK();['#aSplit','#aTrim','#aDrop','#aRm'].forEach(q=>$(q).disabled=k<0);if(k>=0)$('#aTrim').textContent=k<S.songs.length-1?'Trim end to the next transition':'Trim end at playhead'}
 $('#aSplit').onclick=()=>{const k=aselK();if(k>=0)splitAt(k,livePos())};
 $('#aTrim').onclick=()=>{const k=aselK();if(k<0)return;const s=S.songs[k];const e=k<S.songs.length-1?start(k+1)+S.songs[k+1].tlen-start(k):livePos()-start(k);if(!(e>=4))return toast('Move the playhead inside the song first.');snap();s.end=Math.round(e*4)/4;changed();toast(s.name+' now ends after '+s.end+' bars.')};
@@ -471,6 +483,19 @@ function renderTr(){
 }
 function sizeCv(){const n=selIdx().length,ph=innerWidth<700;const h=S.fine?Math.min(innerHeight*0.62,n*(ph?150:170)+RU):n*(ph?112:140)+RU;if(Math.abs(cv.clientHeight-h)>1)cv.style.height=h+'px'}
 $('#pairs').onclick=e=>{const b=e.target.closest('[data-pair]');if(!b)return;S.pair=+b.dataset.pair;fitView();renderTr()};
+function lineUpDrops(){
+  const k=curIn();if(k==null)return;const o=k-1,A=S.songs[o],B=S.songs[k];
+  const la=secOf(o),lb=secOf(k),firsts=l=>l.map((v,i)=>v==='drop'&&(i===0||l[i-1]!=='drop')?i/2:null).filter(v=>v!=null);
+  const da=firsts(la).map(b=>start(o)+(b-A.inBar)).filter(t=>t>start(o)),db=firsts(lb).filter(b=>b>=2);
+  if(!da.length||!db.length)return toast('Could not find a drop in '+(!da.length?A.name:B.name)+'. Tap its coloured strip to mark the drop, then try again.');
+  const cur=start(k),TA=da.find(t=>t>=cur)??da[da.length-1],dB=db[0],lead=Math.min(16,dB);
+  if(TA-lead<start(o))return toast('The drop of '+A.name+' is too early to line up with.');
+  snap();boxEdit(k,b=>{b.entry=TA-lead-start(o);b.tlen=Math.max(lead+16,b.tlen)});B.inBar=dB-lead;
+  clearRows(k,TRK);B.tr={vol:'double',eq:'none',filt:'none',fx:'none',loop:'none'};genRows(k,TRK);
+  const at=TA-start(k);B.lanes.low=B.lanes.low.filter(p=>p[0]<0||p[0]>B.tlen);const so=start(o);A.lanes.low=A.lanes.low.filter(p=>p[0]+so<start(k)||p[0]+so>start(k)+B.tlen);
+  A.lanes.low.push([TA-so,1],[TA-so,0]);A.lanes.low.sort((x,y)=>x[0]-y[0]);B.lanes.low.push([at,0],[at,1]);B.lanes.low.sort((x,y)=>x[0]-y[0]);B.tr.eq='custom';
+  S.play=TA-8;fitView();changed();toast('Drops lined up at bar '+(+TA.toFixed(2))+'. Both play at full, and the basslines swap right on the drop. Press play to hear it.')}
+$('#dropBtn').onclick=lineUpDrops;
 $('#triBtn').onclick=()=>{const ix=selIdx();if(ix.length===3)openTrans(ix[1]);else openTrans(ix[1],true)};
 $('#lenDn').onclick=()=>stepLen(-1);$('#lenUp').onclick=()=>stepLen(1);
 function stepLen(dir){const k=curIn();if(k==null)return;const B=S.songs[k];const nv=dir>0?(LADDER.find(v=>v>B.tlen)??B.tlen):([...LADDER].reverse().find(v=>v<B.tlen)??B.tlen);
@@ -485,7 +510,7 @@ $('#fineDone').onclick=()=>{S.fine=false;selPt=null;renderTr();fitView();draw();
 $('#kl2').onclick=()=>{snap();S.keyLock=!S.keyLock;changed()};
 $('#follow').onclick=()=>{S.follow=!S.follow;renderTr();save();toast(S.follow?'Points now move with a song when you slide it.':'Points now stay put when you slide a song.')};
 $('#heads').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const k=+b.closest('[data-k]').dataset.k,s=S.songs[k],a=b.dataset.a;s[a]=!s[a];b.classList.toggle('on',s[a]);msLive();save()});
-$('#trPlay').onclick=()=>{if(live){stop();return}const w=trWin();if(!w)return;S.loop=true;loopUI();S.play=w[0]-4;play()};
+$('#trPlay').onclick=()=>{if(live){stop();return}const w=trWin();if(!w)return;if(S.play<w[0]-8||S.play>w[1]+4)S.play=w[0]-4;play()};
 function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least two songs to the mix first.');S.view='arrange'}
   $('#vArr').classList.toggle('on',S.view==='arrange');$('#vTr').classList.toggle('on',S.view==='trans');
   ['#arr','#mixset'].forEach(q=>$(q).hidden=S.view!=='arrange');$('#tr').hidden=S.view!=='trans';$('#loopsec').hidden=S.view!=='trans'||!S.fine||S.lane!=='loops';
