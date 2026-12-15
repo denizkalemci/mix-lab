@@ -89,6 +89,7 @@ code{overflow-wrap:anywhere}
 .lenrow{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px}
 .lenrow span{font-weight:700;background:#1c212c;border-radius:20px;padding:9px 16px}
 .keyb{border:0;cursor:pointer;min-height:0;font:inherit;padding:1px 7px}.keysel{width:auto;min-height:30px;padding:2px 6px;font-size:13px}
+.pchip.my{border-color:#ffd166}.pchip.add,.pchip.del{background:none;border-style:dashed;color:#8c95a8}
 .szrow span{font-weight:500;background:none;padding:0 4px;min-width:72px;text-align:center;color:#8c95a8}
 button.round{border-radius:22px;width:44px;padding:0;font-size:20px}
 .center{text-align:center}
@@ -141,6 +142,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <!-- TRANSITIONS -->
 <section id="tr" hidden>
   <div class="trtop"><button class="sm" id="trBack">← Mix</button><div class="grow"><h2 style="margin:0">Edit transition</h2><div class="hint" style="margin:0" id="trSub"></div></div><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button></div>
+  <div id="triRow" hidden style="margin:8px 0"><div class="chips" id="triChips"></div><p class="hint" id="triNote" style="margin:4px 0 0"></p></div>
   <div class="row" id="pairRow" hidden><span class="chips" id="pairs"></span></div>
   <div id="heads">
   <div id="headTop"></div>
@@ -170,6 +172,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <button class="dashed" id="triBtn">+ Add the next song (triple drop)</button>
   <div class="divlabel">Presets</div>
   <div class="chips" id="presets"></div>
+  <div class="tools" id="mpRow" hidden style="margin-top:8px"><input type="text" id="mpName" aria-label="Name for your preset" style="flex:1 1 180px;max-width:260px"><button class="sm pri" id="mpOk">Save preset</button><button class="sm" id="mpNo">Cancel</button></div>
   <div id="trRows"></div>
   <button class="toggle" id="kl2" role="switch"><span>Key lock (keep the pitch when the tempo changes)</span><i></i></button>
   <button class="toggle" id="follow" role="switch"><span>Points move with a song when you slide it</span><i></i></button>
@@ -219,13 +222,15 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <section>
   <h2>Autosave</h2>
   <p class="hint" style="margin-top:0" id="saveInfo">Every change is saved on this device automatically.</p>
+  <div class="row"><button class="sm" id="bkMixes">Back up mixes + presets</button><button class="sm" id="bkAll">Back up with song files</button><label class="btn sm" style="cursor:pointer">Open a backup<input type="file" id="bkFile" hidden></label></div>
+  <p class="hint" id="bkMsg">Use a backup to move your mixes between your laptop and phone. The small one needs the same songs on both devices; the one with song files carries them along.</p>
   <div class="row"><select id="snaps" style="width:auto;flex:1 1 200px" aria-label="Earlier versions"></select><button class="sm" id="snapGo">Restore this version</button></div>
 </section>
 <p class="note">Your songs and mixes stay on this device and are never uploaded. Key and BPM detection are estimates: correct BPM and nudge the beat grid in the Transitions view.</p>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/app.js?v=14"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
