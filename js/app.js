@@ -108,9 +108,12 @@ function graph(ctx,offline){
   const master=ctx.createGain();master.gain.value=0.85*Math.pow(S.master??1,2);
   const comp=ctx.createDynamicsCompressor();comp.threshold.value=-8;comp.knee.value=6;comp.ratio.value=10;comp.attack.value=0.003;comp.release.value=0.2;
   master.connect(comp);comp.connect(ctx.destination);
-  const echoIn=ctx.createGain(),dl=ctx.createDelay(4);dl.delayTime.value=S.echo*60/mBpm();
-  const fb=ctx.createGain();fb.gain.value=0.5;const ef=ctx.createBiquadFilter();ef.type='highpass';ef.frequency.value=300;
-  echoIn.connect(dl);dl.connect(ef);ef.connect(fb);fb.connect(dl);ef.connect(master);
+  // echo: stereo ping-pong, band-limited like a tape echo so repeats get darker and thinner instead of ringing harshly
+  const echoIn=ctx.createGain(),dt=S.echo*60/mBpm(),dL=ctx.createDelay(4),dR=ctx.createDelay(4);dL.delayTime.value=dt;dR.delayTime.value=dt;
+  const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=250;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3800;lp.Q.value=0.5;
+  const fb=ctx.createGain();fb.gain.value=0.42;const mg=ctx.createChannelMerger(2),eOut=ctx.createGain();eOut.gain.value=0.8;
+  echoIn.connect(hp);hp.connect(lp);lp.connect(dL);dL.connect(dR);dR.connect(fb);fb.connect(hp);
+  dL.connect(mg,0,0);dR.connect(mg,0,1);mg.connect(eOut);eOut.connect(master);
   const verbIn=ctx.createGain(),cv=ctx.createConvolver();cv.buffer=makeIR(ctx);verbIn.connect(cv);cv.connect(master);
   return{ctx,master,echoIn,verbIn,offline,chains:new Map(),done:new Set(),srcs:[]};
 }
@@ -196,6 +199,7 @@ function prep(k){
 function trimCache(){
   const keep=new Set();const pos=livePos();
   S.songs.forEach((s,k)=>{if(overl(k,pos-8,pos+64)||S.sel.includes(s.uid))keep.add(pkey(k))});
+  (S.vox||[]).forEach(v=>{if(voxOver(v,pos-8,pos+64))keep.add(voxKey(v))});
   const es=[...PB.entries()].sort((a,b)=>a[1].used-b[1].used);
   while(PB.size>PB_MAX&&es.length){const[k]=es.shift();if(!keep.has(k))PB.delete(k)}
 }
@@ -217,6 +221,7 @@ async function play(){
   if(!S.songs.length)return toast('Add songs to the mix first, or try the demo mix.');
   const c=ctx();c.resume();const from=S.play;const lw=loopWin();const tok=++pTok;
   const need=S.songs.map((s,k)=>k).filter(k=>overl(k,from,from+8));
+  const vneed=(S.vox||[]).filter(v=>voxOver(v,from,from+16)&&!playV(v));if(vneed.length){loading=true;$('#play').textContent='Loading…';await Promise.all(vneed.map(prepV));loading=false;if(tok!==pTok)return}
   if(need.some(k=>!playable(k))){loading=true;$('#play').textContent='Loading…';await Promise.all(need.map(prep));loading=false;if(tok!==pTok)return}
   if(live)stop(true);
   const g=graph(c,false),t0=c.currentTime+0.1,to=lw?lw[1]:from+100000;LIVEG.add(g);
@@ -225,7 +230,7 @@ async function play(){
   $('#play').textContent='■ Stop';tick();
 }
 function tickSched(){
-  if(!live)return;const pos=livePos(),hor=pos+Math.max(2,6/spb());
+  if(!live)return;const pos=livePos(),hor=pos+Math.max(2,6/spb());schedVox(live.g,live.from,live.to,live.t0,pos,hor);
   S.songs.forEach((s,k)=>{if(overl(k,live.from,live.to)&&overl(k,pos-1,hor+1)){if(!schedSong(live.g,k,live.from,live.to,live.t0,hor))prep(k)}
     else if(overl(k,pos,pos+48))prep(k)});
   if(live.lw&&pos>=live.lw[1]){const lw=live.lw;stop(true);if(AB)abSwap();S.play=lw[0];play()}
@@ -331,7 +336,7 @@ function renderLib(){
   $('#lib').innerHTML=sug+rows.map(r=>{
     const ok=r.status==='ready',inMix=S.songs.some(s=>s.songId===r.id);
     const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last&&keyOk(last,r.key.camelot)?'ok':''}" data-kfix="${r.id}" title="${esc(r.key.name)}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}, tap to correct">${esc(r.key.camelot)}${r.key.manual?' ✎':''}</button>`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
-    return `<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${meta}</div></div><button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>+ Mix</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
+    return `<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${meta}</div></div><button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>+ Mix</button><button class="sm" data-vox="${r.id}" ${ok?'':'disabled'} aria-label="Add ${esc(r.name)} as a vocal layer" title="Add as a vocal layer (DnB Vocal Maker)">🎤</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
 }
 $('#lq').oninput=renderLib;
 $('#lib').addEventListener('change',async e=>{const id=e.target.dataset.kset;if(!id)return;const r=LIB.get(id),c=e.target.value,n=KEYLIST.find(x=>x[0]===c);if(!r||!n)return;
@@ -339,6 +344,7 @@ $('#lib').addEventListener('change',async e=>{const id=e.target.dataset.kset;if(
 $('#lib').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.kfix){KEYED=b.dataset.kfix;renderLib();$('#lib .keysel')?.focus();return}
+  if(b.dataset.vox){addVox(b.dataset.vox);return}
   if(b.dataset.add){addToMix(b.dataset.add);toast('Added to the end of your mix.')}
   if(b.dataset.del){const id=b.dataset.del;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sure?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},3000);return}
     snap();LIB.delete(id);FILES.delete(id);DEC.delete(id);await dbDel('songs',id);await dbDel('files',id);S.songs=S.songs.filter(s=>s.songId!==id);fixSel();renderLib();renderAll();changed()}
@@ -389,6 +395,7 @@ function drawOv(){
   });
   S.songs.forEach((s,k)=>{if(!k||!(s.tlen>0))return;const x0=X(st[k]),x1=X(st[k]+s.tlen);if(x1<0||x0>w)return;oc.fillStyle='rgba(255,255,255,.07)';rr(oc,x0,ORU,x1-x0,h-ORU-2,7);oc.fill();oc.strokeStyle='rgba(255,255,255,.75)';oc.lineWidth=1.5;oc.stroke();
     if(x1-x0>44){oc.fillStyle='#e9edf4';oc.font='700 11px Inter';const t=s.tlen+' bars',tw=oc.measureText(t).width;oc.fillText(t,(x0+x1-tw)/2,h-8)}});
+  (S.vox||[]).forEach(v=>{const x0=X(v.at),x1=X(v.at+voxBars(v));if(x1<0||x0>w)return;oc.fillStyle='rgba(255,92,170,.35)';oc.fillRect(x0,h-12,x1-x0,9);oc.fillStyle='#ff5caa';oc.fillRect(x0,h-12,2,9);oc.font='600 10px Inter';oc.fillText('🎤 '+v.name.slice(0,22),x0+4,h-15)});
   if(S.showE){const step=Math.max(0.5,(b-a)/w*4),pts=[];let mx=0;for(let t=Math.max(0,a);t<=Math.min(b,mixEnd());t+=step){const v=mixEnergy(t);pts.push([t,v]);mx=Math.max(mx,v)}
     if(pts.length>1&&mx>0){oc.strokeStyle='rgba(255,255,255,.85)';oc.lineWidth=2;oc.beginPath();pts.forEach(([t,v],i)=>{const x=X(t),y=h-6-(v/mx)*(h-ORU-14);i?oc.lineTo(x,y):oc.moveTo(x,y)});oc.stroke();oc.fillStyle='#fff';oc.font='600 11px Inter';oc.fillText('energy',6,ORU+12)}}
   oc.fillStyle='#2fe08a';oc.fillRect(X(livePos())-1,0,2,h);
@@ -738,6 +745,42 @@ $('#abGo').onclick=()=>{const k=curIn();if(k==null)return;const w=trWin();if(!w)
   S.loop=true;loopUI();abApply(k,AB.a);if(live)stop(true);S.play=w[0]-4;play();abUI();draw();toast('Playing A. It switches to B on the next pass.')};
 const abKeep=w=>{if(!AB)return;stop();const k=AB.k;abApply(k,w==='a'?AB.a:AB.b);S.loop=AB.loop0;AB=null;loopUI();fitView();renderTr();changed();toast('Kept '+w.toUpperCase()+'.')};
 $('#abKeepA').onclick=()=>abKeep('a');$('#abKeepB').onclick=()=>abKeep('b');
+// ---------- DnB Vocal Maker: acapellas laid over the mix as their own layers, stretched to the mix BPM (key lock) and shiftable in key ----------
+const voxBar=v=>240/v.bpm;
+function voxBars(v){const r=LIB.get(v.songId);const full=r&&r.dur?(r.dur-v.offset)/voxBar(v):32;return v.len>0?Math.min(v.len,full):full}
+const voxOver=(v,a,b)=>v.at<b&&v.at+voxBars(v)>a;
+const voxP=v=>(S.keyLock?1:mBpm()/v.bpm)*Math.pow(2,(v.semi||0)/12);
+const voxKey=v=>{const q=(mBpm()/v.bpm)/voxP(v);return v.songId+'@'+(Math.abs(q-1)>1e-4?q.toFixed(5):'raw')};
+function playV(v){const e=PB.get(voxKey(v));if(!e)return null;e.used=Date.now();const r=mBpm()/v.bpm,P=voxP(v),q=r/P;return e.lock?{buf:e.buf,sec:x=>(v.offset+x*voxBar(v))/q,rate:P}:{buf:e.buf,sec:x=>v.offset+x*voxBar(v),rate:r}}
+function prepV(v){const key=voxKey(v);if(PB.has(key))return Promise.resolve();if(PEND.has(key))return PEND.get(key);const q=(mBpm()/v.bpm)/voxP(v),lock=!key.endsWith('@raw');
+  const p=(async()=>{try{const raw=await decode(v.songId);if(!lock)PB.set(key,{buf:raw,lock:false,used:Date.now()});else{const ch=[0,1].map(c=>(raw.numberOfChannels>c?raw.getChannelData(c):raw.getChannelData(0)).slice());
+      const m=await work({type:'stretch',ch,ratio:q},ch.map(a=>a.buffer));const nb=ctx().createBuffer(2,m.ch[0].length,raw.sampleRate);nb.copyToChannel(m.ch[0],0);nb.copyToChannel(m.ch[1],1);PB.set(key,{buf:nb,lock:true,used:Date.now()})}}catch(e){toast(String(e.message||e))}PEND.delete(key)})();PEND.set(key,p);return p}
+function schedVox(g,from,to,t0,pos,hor){g.vdone=g.vdone||new Set();const k2=spb();
+  for(const v of S.vox||[]){if(g.vdone.has(v.uid)||v.mute)continue;const end=v.at+voxBars(v),a=Math.max(v.at,from),e=Math.min(end,to);if(e<=a)continue;if(a>hor+8){prepV(v);continue}
+    const P=playV(v);if(!P){prepV(v);continue}g.vdone.add(v.uid);let off=P.sec(a-v.at),when=t0+(a-from)*k2,dur=(e-a)*k2;if(off<0){when+=-off/P.rate;dur-=-off/P.rate;off=0}if(dur<=0.01||off>=P.buf.duration)continue;
+    const src=g.ctx.createBufferSource();src.buffer=P.buf;src.playbackRate.value=P.rate;const gn=g.ctx.createGain(),r=LIB.get(v.songId),tr=S.loud&&r&&r.lufs!=null&&r.lufs>-60?Math.max(0.25,Math.min(2,Math.pow(10,(TARGET-r.lufs)/20))):1;
+    gn.gain.setValueAtTime(0,when);gn.gain.linearRampToValueAtTime((v.gain??1)*tr,when+0.01);gn.gain.setValueAtTime((v.gain??1)*tr,when+dur-0.03);gn.gain.linearRampToValueAtTime(0,when+dur);
+    src.connect(gn);gn.connect(g.master);const now=g.ctx.currentTime;src.start(Math.max(when,now),off+Math.max(0,now-when)*P.rate,dur*P.rate);g.srcs.push(src)}}
+function addVox(id){const r=LIB.get(id);if(!r)return;snap();S.vox=S.vox||[];let bpm=r.bpm||174;while(bpm<120)bpm*=2;
+  const at=Math.max(0,Math.round(S.play));S.vox.push({uid:uid(),songId:id,name:r.name,bpm:+bpm.toFixed(2),offset:r.offset||0,at,gain:1,semi:0,len:null,mute:false});
+  renderVox();drawOv();changed();toast('Added '+r.name+' as a vocal layer at bar '+at+'. Set its real BPM below: acapellas are hard to detect, so check the BPM the source lists.');$('#voxsec').scrollIntoView({behavior:'smooth',block:'nearest'})}
+function renderVox(){const el=$('#voxlist');if(!el)return;const L=S.vox||[];$('#voxsec').hidden=!L.length;
+  el.innerHTML=L.map((v,i)=>{const r=LIB.get(v.songId),kc=r?.key?.camelot?camShift(r.key.camelot,v.semi||0):'?';return `<div class="item vox" data-v="${i}"><div class="t" style="flex:1 1 100%"><div>🎤 ${esc(v.name)}</div><div class="m">plays bars ${+v.at.toFixed(2)}–${+(v.at+voxBars(v)).toFixed(1)} · key ${esc(kc)}${v.semi?' ('+(v.semi>0?'+':'')+v.semi+')':''} · stretched ${((mBpm()/v.bpm-1)*100).toFixed(1)}%</div></div>
+    <div class="tools"><label class="hint" style="margin:0">BPM</label><input type="number" step="0.01" value="${v.bpm}" data-vf="bpm" style="width:84px"><button class="xs" data-va="half">½×</button><button class="xs" data-va="dbl">2×</button>
+    <label class="hint" style="margin:0">Starts at mix bar</label><input type="number" step="0.25" value="${v.at}" data-vf="at" style="width:76px"><button class="xs" data-va="here">At playhead</button>
+    <label class="hint" style="margin:0">Length (bars)</label><input type="number" step="1" min="1" value="${v.len||''}" placeholder="all" data-vf="len" style="width:64px">
+    <label class="hint" style="margin:0">Timing</label><button class="xs" data-va="b-">◀ beat</button><button class="xs" data-va="b+">beat ▶</button><button class="xs" data-va="f-">◀ 10ms</button><button class="xs" data-va="f+">10ms ▶</button>
+    <label class="hint" style="margin:0">Key</label><button class="xs" data-va="k-">−1</button><button class="xs" data-va="k+">+1</button>
+    <label class="hint" style="margin:0">Volume</label><input type="range" min="0" max="150" value="${Math.round((v.gain??1)*100)}" data-vf="gain" style="width:110px">
+    <button class="xs ${v.mute?'on':''}" data-va="mute">M</button><button class="xs" data-va="play">▶ From its start</button><button class="xs" data-va="rm" aria-label="Remove this vocal">✕</button></div></div>`}).join('')}
+$('#voxlist').addEventListener('click',e=>{const b=e.target.closest('[data-va]');if(!b)return;const i=+b.closest('[data-v]').dataset.v,v=S.vox[i],a=b.dataset.va;if(!v)return;
+  if(a==='play'){if(live)stop(true);S.play=Math.max(0,v.at-4);play();return}
+  if(a==='rm'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},2500);return}snap();S.vox.splice(i,1);renderVox();drawOv();changed();return}
+  snap();const beat=60/v.bpm;if(a==='half')v.bpm=+(v.bpm/2).toFixed(2);if(a==='dbl')v.bpm=+(v.bpm*2).toFixed(2);if(a==='here')v.at=Math.max(0,Math.round(live?livePos():S.play));
+  if(a==='b-')v.offset-=beat;if(a==='b+')v.offset+=beat;if(a==='f-')v.offset-=0.01;if(a==='f+')v.offset+=0.01;if(a==='k-')v.semi=Math.max(-6,(v.semi||0)-1);if(a==='k+')v.semi=Math.min(6,(v.semi||0)+1);if(a==='mute')v.mute=!v.mute;
+  renderVox();drawOv();changed();restart()});
+$('#voxlist').addEventListener('change',e=>{const f=e.target.dataset.vf;if(!f)return;const v=S.vox[+e.target.closest('[data-v]').dataset.v];if(!v)return;snap();const x=+e.target.value;
+  if(f==='bpm'&&x>40&&x<400)v.bpm=x;if(f==='at'&&x>=0)v.at=x;if(f==='len')v.len=x>0?x:null;if(f==='gain')v.gain=x/100;renderVox();drawOv();changed();restart()});
 // ---------- my presets: a transition's shape (length, rows, points, loops) saved by name, usable on any pair and in any mix ----------
 let MYP=[];try{MYP=JSON.parse(localStorage.getItem('mixlab_mypresets')||'[]')}catch(e){}
 let mpOpen=false;const saveMyp=()=>{try{localStorage.setItem('mixlab_mypresets',JSON.stringify(MYP))}catch(e){}dbPut('kv',MYP,'mypresets')};
@@ -777,7 +820,7 @@ function openTrans(k,triple){S.sz=null;
 $('#trBack').onclick=()=>setView('arrange');
 $('#trPrev').onclick=()=>{const k=selIdx()[1];if(k>1)openTrans(k-1)};
 $('#trNext').onclick=()=>{const ix=selIdx(),k=ix[ix.length-1];if(k<S.songs.length-1)openTrans(k+1)};
-function renderAll(){if(S.view==='trans')renderTr();else{renderArr();drawOv()}mixUI();renderLib()}
+function renderAll(){if(S.view==='trans')renderTr();else{renderArr();drawOv()}mixUI();renderLib();renderVox()}
 function rowsPanel(){
   const ix=selIdx();
   $('#rows').innerHTML=ix.map(k=>{const s=S.songs[k];return `<div class="rowc" style="--sc:${COLS[k%3]}" data-k="${k}">
@@ -1151,7 +1194,8 @@ async function renderRange(from,to,onChunk,prog){
     const need=S.songs.map((s,k)=>k).filter(k=>overl(k,r0,b));
     for(const k of need)await prep(k);
     const oc=new OfflineAudioContext(2,len,sr),g=graph(oc,true);
-    need.forEach(k=>schedSong(g,k,r0,b+1,0,1e9));schedFx(g,r0,b+1,0);
+    for(const v of S.vox||[])if(voxOver(v,r0,b+1))await prepV(v);
+    need.forEach(k=>schedSong(g,k,r0,b+1,0,1e9));schedFx(g,r0,b+1,0);schedVox(g,r0,b+1,0,r0,1e9);
     const out=await oc.startRendering();const skip=Math.round((a-r0)*k2*sr);
     await onChunk([out.getChannelData(0).subarray(skip),out.getChannelData(1).subarray(skip)]);
     prog((b-from)/(to-from));
@@ -1160,7 +1204,7 @@ async function renderRange(from,to,onChunk,prog){
 // where the mix really goes quiet: each song ends at the earliest of its trim end, its audible end and the point its volume line drops to zero for good
 function soundEnd(){let m=0;S.songs.forEach((s,k)=>{const g=segs(k);if(!g.length)return;let e=g[g.length-1].t1;const o=start(k);
   const v=s.lanes.vol;if(v.length&&v[v.length-1][1]<0.01){let i=v.length-1;while(i>0&&v[i-1][1]<0.01)i--;e=Math.min(e,o+v[i][0])}
-  if(!s.loops.length)e=Math.min(e,o+audEnd(k)-s.inBar+1);m=Math.max(m,e)});return m||mixEnd()}
+  if(!s.loops.length)e=Math.min(e,o+audEnd(k)-s.inBar+1);m=Math.max(m,e)});(S.vox||[]).forEach(v=>{m=Math.max(m,v.at+voxBars(v))});return m||mixEnd()}
 async function exportMix(full){
   if(!S.songs.length)return toast('Add songs to the mix first.');
   if(!window.lamejs)return toast('The MP3 encoder has not loaded yet. Check your connection and try again.');

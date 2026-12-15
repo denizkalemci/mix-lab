@@ -94,6 +94,7 @@ code{overflow-wrap:anywhere}
 .sug{border:1px dashed #303850;border-radius:12px;padding:8px 10px;margin-bottom:10px}
 body.bigtr section:not(#tr){display:none!important}body.bigtr header h1,body.bigtr header .views,body.bigtr header .mv{display:none!important}body.bigtr header{padding-top:4px;padding-bottom:4px}body.bigtr #rate,body.bigtr #trSub{display:none}body.bigtr #tr{margin:0;padding:6px 8px}body.bigtr main{padding:0}
 .noauto [data-auto]{display:none!important}
+.item.vox{flex-wrap:wrap}.item.vox .tools{flex:1 1 100%}
 .szrow span{font-weight:500;background:none;padding:0 4px;min-width:72px;text-align:center;color:#8c95a8}
 button.round{border-radius:22px;width:44px;padding:0;font-size:20px}
 .center{text-align:center}
@@ -135,6 +136,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
     <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aDrop" data-auto="1" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
   <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition.</p>
   <div class="list" id="mixlist"></div>
+  <div id="voxsec" hidden style="margin-top:12px"><h3 style="margin:0 0 4px">Vocal layers (DnB Vocal Maker)</h3><p class="hint" style="margin:0 0 6px">Acapellas play on top of the mix, stretched to the mix BPM without changing their pitch. Type the BPM the acapella was made at, set where it starts, then nudge the timing until it sits on the beat. Add more with 🎤 in Your songs.</p><div class="list" id="voxlist"></div></div>
   <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
 </section>
 <section id="mixset">
@@ -239,7 +241,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=17"></script>
+<script src="js/app.js?v=18"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
