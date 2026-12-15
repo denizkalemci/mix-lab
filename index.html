@@ -182,6 +182,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div class="divlabel">Presets</div>
   <div class="chips" id="presets"></div>
   <div class="tools" id="mpRow" hidden style="margin-top:8px"><input type="text" id="mpName" aria-label="Name for your preset" style="flex:1 1 180px;max-width:260px"><button class="sm pri" id="mpOk">Save preset</button><button class="sm" id="mpNo">Cancel</button></div>
+  <div class="tools" id="keepRow" hidden style="margin:8px 0"></div>
   <div class="tools" id="extras" style="margin:8px 0"></div>
   <div id="trRows"></div>
   <button class="toggle" id="kl2" role="switch"><span>Key lock (keep the pitch when the tempo changes)</span><i></i></button>
@@ -245,7 +246,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=20"></script>
+<script src="js/app.js?v=21"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
