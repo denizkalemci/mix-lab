@@ -44,9 +44,10 @@ function beatGrid(c0, c1, sr) {
   const score = (bpm) => { const L = 60 / bpm * ER; let s = 0; for (let k = st; k < en - 4 * L; k++) s += oc[k] * (at(oc, k + L) + 0.6 * at(oc, k + 2 * L) + 0.4 * at(oc, k + 4 * L)); return s; };
   let best = -1e18, bb = 174;
   for (let b = 80; b <= 190; b += 0.5) { const s = score(b); if (s > best) { best = s; bb = b; } }
+  // A slow pick is usually a fraction of the real tempo (half, or two-thirds from 1.5-beat kick patterns): keep the best related tempo in range.
+  if (bb < 120) { let bs2 = -1e18, pick = bb * 2; for (const r of [2, 1.5, 4 / 3]) { const c2 = bb * r; if (c2 < 120 || c2 > 195) continue; const s = score(c2); if (s > bs2) { bs2 = s; pick = c2; } } bb = pick; }
   const fine = (bpm) => { const L = 60 / bpm * ER; let s = 0; for (let k = st; k < en - 32 * L; k++) s += oc[k] * (at(oc, k + L) + at(oc, k + 4 * L) + at(oc, k + 16 * L) + at(oc, k + 32 * L)); return s; };
   let fb = -1e18; const c = bb; for (let b = c - 0.6; b <= c + 0.6; b += 0.02) { const s = fine(b); if (s > fb) { fb = s; bb = b; } }
-  if (bb < 120) bb *= 2;
   bb = Math.abs(bb - Math.round(bb)) < 0.15 ? Math.round(bb) : Math.round(bb * 100) / 100;
   const P = 60 / bb * ER; let bp = 0, bs = -1;
   for (let p = 0; p < P; p += 0.5) { let s = 0; for (let x = p; x < NE; x += P) s += at(o, x); if (s > bs) { bs = s; bp = p; } }

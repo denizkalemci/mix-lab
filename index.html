@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mix Lab</title>
-<meta name="claude:search" content="A two-deck DJ transition editor and song library that runs in the browser. Import songs to get BPM, Camelot key and loudness, line up beat grids, then draw volume, EQ, filter, echo and reverb automation and multi-length loops over stacked waveforms. Export the blended transition or full mix as an MP3. Similar to a DJ mix or crossfade editor.">
+<meta name="claude:search" content="A drum and bass mix builder that runs in the browser. Arrange songs like a playlist, then open each transition to draw volume, EQ, filter, echo and reverb automation over stacked waveforms, with loop ladders, double and triple drops, saved versions and MP3 export. Similar to Spotify Mix or DJ.Studio.">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -14,124 +14,134 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0c0e13;--panel:#151922;--line:#262c39;--ink:#e9edf4;--mute:#8c95a8;--a:#38c6ff;--b:#ff8a3d;--ok:#2fe08a;--r:12px}
+:root{color-scheme:dark;--bg:#0c0e13;--panel:#151922;--line:#262c39;--ink:#e9edf4;--mute:#8c95a8;--a:#38c6ff;--b:#ff8a3d;--c:#b388ff;--ok:#2fe08a;--r:12px}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:rgba(12,14,19,.94);backdrop-filter:blur(8px)}
 h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0}
 h2{font:700 16px/1.2 "Space Grotesk",sans-serif;margin:0 0 10px}
-header small{color:var(--mute)}
-claude-header{margin-left:auto}
+.views{display:flex;gap:4px;background:#0f1219;border-radius:12px;padding:3px}
+.views button{min-height:38px;border:0;background:none}
+.views button.on{background:var(--ink);color:#0c0e13}
+.transport{display:flex;gap:8px;align-items:center;margin-left:auto}
 main{max-width:1240px;margin:0 auto;padding:12px 16px 80px;display:grid;gap:14px}
 section{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
-.decks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;background:none;border:0;padding:0}
-.deck{border-top:4px solid var(--c)}
-.deck h2 span{color:var(--c)}
-.name{color:var(--mute);font-size:14px;margin:-4px 0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .row label{color:var(--mute);font-size:13px;min-width:92px}
 button,.btn{font:600 14px Inter,sans-serif;color:var(--ink);background:#222838;border:1px solid #303850;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 button:hover{background:#2a3144}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-visible{outline:2px solid var(--a);outline-offset:2px}
 button.on{background:var(--ink);color:#0c0e13;border-color:var(--ink)}
 button.pri,.btn.pri{background:var(--ok);color:#06130c;border-color:var(--ok)}
 button.sm{min-height:40px;padding:0 10px;font-size:13px}
+button.xs{min-height:34px;min-width:34px;padding:0 8px;font-size:12px}
 button:disabled{opacity:.4;cursor:default}
 input,select{font:16px Inter,sans-serif;color:var(--ink);background:#0f1219;border:1px solid #303850;border-radius:10px;min-height:44px;padding:0 10px;width:96px}
 input[type=text]{width:100%;max-width:340px}
+input[type=search]{width:auto;flex:1 1 160px}
 input[type=file]{display:none}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
 .tabs button{flex:none;min-height:40px;font-size:13px;border-left:3px solid var(--lc,#555)}
-#wrap{position:relative;margin:10px -14px;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas{display:block;width:100%;height:min(62vh,420px)}
-#mini{height:34px;border-radius:8px;margin:-2px 0 8px;touch-action:none;cursor:pointer}
+#wrap{position:relative;margin:10px -14px 6px;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{display:block;width:100%;height:min(64vh,480px)}
+#mini{display:block;width:100%;height:34px;border-radius:8px;margin:0 0 8px;touch-action:none;cursor:pointer}
+#ov{display:block;width:100%;height:132px;border-radius:10px;touch-action:none;cursor:pointer}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.tools .grow{flex:1}
-#pos{font:600 15px "Space Grotesk",monospace;min-width:92px}
+.grow{flex:1}
+#pos{font:600 15px "Space Grotesk",monospace;min-width:120px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .hint{color:var(--mute);font-size:13px;margin:6px 0 0}
 #sel{font-size:13px;color:var(--mute);min-height:20px}
-.loopl{display:grid;gap:6px;margin-top:8px}
-.loopl div{display:flex;gap:8px;align-items:center;background:#0f1219;border-radius:10px;padding:6px 6px 6px 12px}
-.loopl div span{flex:1}
-#out audio{width:100%;margin-top:10px}
-.bar{height:6px;background:#0f1219;border-radius:3px;overflow:hidden;margin-top:8px}
-.bar i{display:block;height:100%;width:0;background:var(--ok)}
-.st{font-size:13px;color:var(--mute);min-height:20px}
-.st b{color:var(--ink)}
-.songsel{width:auto;flex:1 1 180px;max-width:100%}
-.lib{display:grid;gap:6px;margin-top:10px}
-.song{display:flex;gap:8px;align-items:center;background:#0f1219;border-radius:10px;padding:6px 6px 6px 12px}
-.song .t{flex:1;min-width:0}
-.song .t div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.song .m{font-size:12px;color:var(--mute)}
+.list{display:grid;gap:6px;margin-top:10px}
+.item{display:flex;gap:8px;align-items:center;background:#0f1219;border-radius:10px;padding:6px 6px 6px 12px}
+.item .t{flex:1;min-width:0}
+.item .t div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .m{font-size:12px;color:var(--mute)}
+.mrow{border-left:4px solid var(--sc)}
+.mrow.dragging{opacity:.6;outline:2px dashed var(--mute)}
+.handle{cursor:grab;touch-action:none;min-width:34px;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:18px}
+.chip{justify-self:start;margin-left:28px;font-size:13px;min-height:38px;border-style:dashed;background:#121620}
+.chip .ok{color:#7ff0b8}.chip .warn{color:#ffb38a}
 .key{display:inline-block;font:600 12px Inter;padding:0 6px;border-radius:6px;background:#26304a;color:var(--ink)}
 .key.ok{background:#164d33;color:#7ff0b8}
-.song button{min-width:44px;padding:0 8px}
-input[type=search]{width:auto;flex:1 1 160px}
+.rowc{display:grid;gap:4px;background:#0f1219;border-radius:10px;padding:8px 10px;border-left:4px solid var(--sc)}
+.rowc .tools{gap:6px}
+.rowc input{width:84px;min-height:38px}
+.vers button{min-height:36px}
 .trk{display:grid;gap:4px;background:#0f1219;border-radius:10px;padding:8px 12px}
 .trk .links{display:flex;flex-wrap:wrap;gap:6px}
 .trk a{font-size:13px;color:var(--a);text-decoration:none;border:1px solid #2a3450;border-radius:8px;padding:6px 10px;min-height:36px;display:inline-flex;align-items:center}
 .trk.own{opacity:.6}
 .tag{font-size:12px;color:#7ff0b8}
+.lib{display:grid;gap:6px;margin-top:10px}
+.bar{height:6px;background:#0f1219;border-radius:3px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:var(--ok)}
 .note{background:#1d2230;border-radius:10px;padding:10px 12px;color:var(--mute);font-size:13px}
+#out audio{width:100%;margin-top:10px}
+code{overflow-wrap:anywhere}
+@media(max-width:600px){header{padding:8px 12px}.transport{margin-left:0;width:100%}#pos{min-width:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header><h1>Mix Lab</h1><small>Phase 1 · song library, key, loudness, key lock</small><claude-header></claude-header></header>
+<header>
+  <h1>Mix Lab</h1>
+  <div class="views" role="tablist"><button id="vArr" class="on">Arrange</button><button id="vTr">Transitions</button></div>
+  <div class="transport"><button class="pri" id="play">▶ Play</button><button class="sm" id="loopBtn" title="Loop the transition (L)">⟲ Loop: off</button><span id="pos">0:00 · bar 0</span></div>
+</header>
 <main>
-<div class="decks">
-  <section class="deck" style="--c:var(--a)" id="d0">
-    <h2><span>Deck A</span> · outgoing song</h2>
-    <div class="name" data-k="name">No song loaded</div>
-    <div class="row"><select data-k="song" class="songsel" aria-label="Song on deck A"></select><button class="sm" id="demo">Demo loops</button></div>
-    <div class="st" data-k="st"></div>
-    <div class="row"><label>BPM</label><input type="number" step="0.01" data-k="bpm"><button class="sm" data-a="half">½×</button><button class="sm" data-a="dbl">2×</button></div>
-    <div class="row"><label>Beat grid</label><button class="sm" data-a="nb-">◀ beat</button><button class="sm" data-a="nb+">beat ▶</button><button class="sm" data-a="nf-">◀ 10ms</button><button class="sm" data-a="nf+">10ms ▶</button></div>
-    <div class="row"><label>Play from its bar</label><input type="number" step="1" data-k="inBar"></div>
-  </section>
-  <section class="deck" style="--c:var(--b)" id="d1">
-    <h2><span>Deck B</span> · incoming song</h2>
-    <div class="name" data-k="name">No song loaded</div>
-    <div class="row"><select data-k="song" class="songsel" aria-label="Song on deck B"></select></div>
-    <div class="st" data-k="st"></div>
-    <div class="row"><label>BPM</label><input type="number" step="0.01" data-k="bpm"><button class="sm" data-a="half">½×</button><button class="sm" data-a="dbl">2×</button></div>
-    <div class="row"><label>Beat grid</label><button class="sm" data-a="nb-">◀ beat</button><button class="sm" data-a="nb+">beat ▶</button><button class="sm" data-a="nf-">◀ 10ms</button><button class="sm" data-a="nf+">10ms ▶</button></div>
-    <div class="row"><label>Play from its bar</label><input type="number" step="1" data-k="inBar"></div>
-  </section>
-</div>
 
-<section>
-  <div class="tabs" id="tabs"></div>
+<!-- ARRANGE -->
+<section id="arr">
+  <h2 id="mixTitle">Your mix</h2>
+  <canvas id="ov" aria-label="The whole mix: tap to move the playhead"></canvas>
+  <p class="hint">Drag ≡ to reorder songs. Tap a transition to open it in the editor. Moving a song also moves everything after it.</p>
+  <div class="list" id="mixlist"></div>
+  <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
+</section>
+<section id="mixset">
+  <h2>Mix settings</h2>
+  <div class="row"><label>Mix BPM</label><input type="number" step="0.1" id="mixBpm" placeholder="auto"><span class="hint" style="margin:0">empty = the first song's BPM</span></div>
+  <div class="row"><button class="sm on" id="klock">Key lock: on</button><button class="sm on" id="lbal">Loudness balancing: on</button><label style="min-width:0">Echo time</label><select id="echoT" style="width:auto"><option value="0.5">½ beat</option><option value="0.75" selected>¾ beat</option><option value="1">1 beat</option><option value="2">2 beats</option></select></div>
+  <p class="hint">Key lock changes tempo without changing pitch. Loudness balancing evens out songs mastered louder or quieter.</p>
+</section>
+
+<!-- TRANSITIONS -->
+<section id="tr" hidden>
+  <div class="tools"><button class="sm" id="trBack">← Arrange</button><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button><h2 id="trTitle" style="margin:0" class="grow"></h2></div>
+  <div class="tools vers" style="margin-top:8px"><span class="hint" style="margin:0">Versions</span><span id="vers" class="chips"></span><button class="sm" id="vSave">+ Save as new version</button><button class="sm" id="vUpd" hidden>Update</button></div>
+  <div class="tabs" id="tabs" style="margin-top:10px"></div>
   <div id="wrap"><canvas id="cv"></canvas></div>
-  <canvas id="mini" aria-label="Overview of the whole mix: tap or drag to scroll"></canvas>
+  <canvas id="mini" aria-label="Overview: tap or drag to scroll"></canvas>
   <div id="sel"></div>
   <div class="tools">
-    <button class="pri" id="play">▶ Play</button>
-    <button class="sm" id="toTr">⇤ Transition</button>
-    <span id="pos">bar 0.0</span>
-    <span class="grow"></span>
+    <button class="sm" id="toTr">⇤ Start</button>
     <button class="sm" id="undo" title="Undo">↶</button><button class="sm" id="redo" title="Redo">↷</button>
     <button class="sm" id="zo">−</button><button class="sm" id="zi">+</button>
-  </div>
-  <div class="tools" style="margin-top:8px">
     <label class="hint" style="margin:0">Snap</label>
-    <select id="snap"><option value="1">1 bar</option><option value="0.25" selected>1 beat</option><option value="0.125">½ beat</option><option value="0.0625">¼ beat</option></select>
+    <select id="snap" style="width:auto"><option value="1">1 bar</option><option value="0.25" selected>1 beat</option><option value="0.125">½ beat</option><option value="0.0625">¼ beat</option></select>
     <button class="sm" id="step">Hard cut: off</button>
     <button class="sm" id="delpt" disabled>Delete point</button>
     <button class="sm" id="clrl">Clear lane</button>
   </div>
-  <div class="tools" style="margin-top:8px">
-    <span class="hint" style="margin:0;color:var(--a)">Deck A</span><button class="sm" data-ms="mute:0">Mute</button><button class="sm" data-ms="solo:0">Solo</button>
-    <span class="hint" style="margin:0 0 0 8px;color:var(--b)">Deck B</span><button class="sm" data-ms="mute:1">Mute</button><button class="sm" data-ms="solo:1">Solo</button>
-  </div>
-  <p class="hint">Tap to add a point and drag it to move. Hard cuts have a square handle that slides the cut left or right, and their round ends set the levels. Double-tap a point to delete it. Drag a waveform to slide the song (by bars, or hold Shift for beats). Drag the bar numbers or the strip below to scroll, tap them to move the playhead, and pinch or use −/+ to zoom. Everything snaps: hold Alt to place freely. Mute and Solo only affect what you hear, never the export.</p>
+  <p class="hint">Tap to add a point and drag to move it. Hard cuts have a square handle that slides the cut, and their round ends set the levels. Double-tap a point to delete it. Drag a waveform to slide the song (by bars, Shift for beats). Drag the bar numbers or the strip to scroll, tap them to move the playhead. Hold Alt to place freely. Keys: Space play, L loop, Ctrl+Z undo.</p>
+  <h2 style="margin-top:14px">Songs in this transition</h2>
+  <div class="list" id="rows"></div>
+</section>
+
+<section id="trset" hidden>
+  <h2>Transition</h2>
+  <div class="row" id="pairRow" hidden><label>Edit</label><span class="chips" id="pairs"></span></div>
+  <div class="row"><label>Length (bars)</label><input type="number" step="1" min="1" id="len"><span class="hint" style="margin:0">no limit; presets fill this window</span></div>
+  <div class="row"><label>Comes in</label><button class="sm" data-n="-4">−4 bars</button><button class="sm" data-n="-1">−1</button><button class="sm" data-n="1">+1</button><button class="sm" data-n="4">+4 bars</button></div>
+  <h2 style="margin-top:14px">Presets</h2>
+  <div class="chips" id="presets"></div>
+  <p class="hint">Presets draw ordinary points, so you can edit everything afterwards.</p>
 </section>
 
 <section id="loopsec" hidden>
   <h2>Loop ladder</h2>
-  <div class="row"><label>Deck</label><select id="ldeck" style="width:120px"><option value="0">Deck A</option><option value="1">Deck B</option></select><label style="min-width:0">at bar</label><input type="number" step="0.25" id="lat"></div>
+  <div class="row"><label>Song</label><select id="ldeck" style="width:auto"></select><label style="min-width:0">at bar</label><input type="number" step="0.25" id="lat"></div>
   <div class="row"><label>Pattern</label><select id="lpre" style="width:auto">
     <option value="4 4 2 2 1 1 0.5 0.5 0.25 0.25 0.25 0.25">4 → 2 → 1 → ½ → ¼ (16 bars)</option>
     <option value="4 2 1 0.5 0.5">4 → 2 → 1 → ½ (8 bars)</option>
@@ -140,29 +150,15 @@ input[type=search]{width:auto;flex:1 1 160px}
     <option value="4 4 4 4">4 bars × 4 (16 bars)</option>
   </select></div>
   <div class="row"><label>Lengths (bars)</label><input type="text" id="lpat" value="4 4 2 2 1 1 0.5 0.5 0.25 0.25 0.25 0.25"></div>
-  <p class="hint">Each number is one pass of the loop, so "4 4 2 2" plays a 4-bar loop twice, then a 2-bar loop twice. Tap a deck's waveform to set the start bar. After the last pass the song carries on.</p>
+  <p class="hint">Each number is one pass of the loop, so "4 4 2 2" plays a 4-bar loop twice, then a 2-bar loop twice. Tap a waveform to set the start bar. After the last pass the song carries on.</p>
   <div class="row"><button class="pri" id="ladd">Add loop</button></div>
-  <div class="loopl" id="llist"></div>
-</section>
-
-<section>
-  <h2>Transition</h2>
-  <div class="row"><label>B comes in at bar</label><input type="number" step="1" id="bIn"><button class="sm" data-n="-4">−4</button><button class="sm" data-n="-1">−1</button><button class="sm" data-n="1">+1</button><button class="sm" data-n="4">+4</button></div>
-  <div class="row"><label>Length (bars)</label><input type="number" step="1" min="1" id="len"><span class="hint" style="margin:0">no limit; presets fill this window</span></div>
-  <div class="row"><label>Echo time</label><select id="echoT" style="width:auto"><option value="0.5">½ beat</option><option value="0.75" selected>¾ beat</option><option value="1">1 beat</option><option value="2">2 beats</option></select></div>
-  <h2 style="margin-top:14px">Mix settings</h2>
-  <div class="row"><label>Mix BPM</label><input type="number" step="0.1" id="mixBpm" placeholder="auto"><span class="hint" style="margin:0">empty = follow deck A</span></div>
-  <div class="row"><button class="sm on" id="klock">Key lock: on</button><button class="sm on" id="lbal">Loudness balancing: on</button></div>
-  <p class="hint">Key lock changes tempo without changing pitch. Loudness balancing evens out songs that were mastered louder or quieter.</p>
-  <h2 style="margin-top:14px">Presets</h2>
-  <div class="chips" id="presets"></div>
-  <p class="hint">Presets draw ordinary points, so you can edit everything afterwards.</p>
+  <div class="list" id="llist"></div>
 </section>
 
 <section id="libsec">
   <h2>Your songs</h2>
-  <div class="row"><label class="btn pri" for="fadd">Add songs</label><input type="file" id="fadd" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.aiff,.aif,.ogg"><input type="search" id="lq" placeholder="Search songs" aria-label="Search songs"></div>
-  <p class="hint" id="libinfo">Songs are kept on this device. Each one is analysed once for BPM, beat grid, Camelot key and loudness. Keys marked green mix well with deck A.</p>
+  <div class="row"><label class="btn pri" for="fadd">Add song files</label><input type="file" id="fadd" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.aiff,.aif,.ogg"><input type="search" id="lq" placeholder="Search songs" aria-label="Search songs"></div>
+  <p class="hint" id="libinfo">Songs are kept on this device and analysed once for BPM, beat grid, Camelot key and loudness. Green keys mix well with the last song in your mix.</p>
   <div class="lib" id="lib"></div>
 </section>
 
@@ -176,9 +172,9 @@ input[type=search]{width:auto;flex:1 1 160px}
 
 <section id="out">
   <h2>Export</h2>
-  <div class="chips"><button id="exT">Transition only (MP3)</button><button id="exF">Full mix (MP3)</button></div>
+  <div class="chips"><button id="exF" class="pri">Whole mix (MP3)</button><button id="exT">Open transition only (MP3)</button></div>
   <div class="bar"><i id="prog"></i></div>
-  <p class="hint" id="exMsg">Renders the mix offline into one MP3 you can play anywhere, screen off included.</p>
+  <p class="hint" id="exMsg">Renders the mix offline, piece by piece, into one MP3 you can play anywhere, screen off included.</p>
   <div id="exRes"></div>
 </section>
 
@@ -187,11 +183,11 @@ input[type=search]{width:auto;flex:1 1 160px}
   <p class="hint" style="margin-top:0" id="saveInfo">Every change is saved on this device automatically.</p>
   <div class="row"><select id="snaps" style="width:auto;flex:1 1 200px" aria-label="Earlier versions"></select><button class="sm" id="snapGo">Restore this version</button></div>
 </section>
-<p class="note">Your songs and mixes stay on this device and are never uploaded. Key and BPM detection are estimates: you can correct BPM and nudge the beat grid on each deck.</p>
+<p class="note">Your songs and mixes stay on this device and are never uploaded. Key and BPM detection are estimates: correct BPM and nudge the beat grid in the Transitions view.</p>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/app.js?v=4"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
 </html>
