@@ -394,11 +394,12 @@ $('#lib').onclick=async e=>{
   if(b.dataset.del){const id=b.dataset.del;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sure?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},3000);return}
     snap();LIB.delete(id);FILES.delete(id);DEC.delete(id);await dbDel('songs',id);await dbDel('files',id);S.songs=S.songs.filter(s=>s.songId!==id);fixSel();renderLib();renderAll();changed()}
 };
+let INSAT=null; // where the next added song goes (not saved)
 function addToMix(id,quiet){
   const r=LIB.get(id);if(!r||r.status!=='ready')return;
   if(!quiet)snap();
   const k=S.songs.length;const s={uid:uid(),songId:id,name:r.name,bpm:r.bpm,offset:r.offset,inBar:0,entry:0,tlen:16,end:null,lanes:emptyLanes(),loops:[],mute:false,solo:false,vers:[],vcur:-1,tr:{vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'}};
-  S.songs.push(s);const ins=S.insAt;S.insAt=null;
+  S.songs.push(s);const ins=INSAT;INSAT=null;
   if(k>0){const prevLen=songEnd(k-1)-start(k-1);s.entry=Math.max(8,Math.floor((prevLen-32)/4)*4);setPreset(k,'open')}
   if(ins!=null&&ins>0&&ins<k)moveSongIdx(k,ins);
   if(!quiet){renderAll();changed()}
@@ -576,7 +577,7 @@ function renderArr(){
     if(k>0&&s.split){parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span></div>`)}
     else if(k>0){const ka=keyOf(outOf(k)),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
       const trip=k+1<S.songs.length&&st[k+1]<songEnd(k-1);
-      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${S.insAt===k?'on':''}" data-ins="${k}">${S.insAt===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
+      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
     parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.lock?'on':''}" data-lock="${k}" aria-label="${s.lock?'Unlock':'Lock'} the position of ${esc(s.name)}" title="Lock its place in the mix">${s.lock?'🔒':'🔓'}</button><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
   $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below, or try the demo mix.</p>';
@@ -653,7 +654,7 @@ function reorderKeep(fn,mv){const abs=Object.fromEntries(S.songs.map((s,k)=>[s.u
 $('#mixlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.lock){const s2=S.songs[+d.lock];snap();s2.lock=!s2.lock;changed();return toast(s2.lock?s2.name+' is locked: it stays at bar '+start(+d.lock)+' of the mix.':s2.name+' unlocked.')}
-  if(d.ins){const k=+d.ins;S.insAt=S.insAt===k?null:k;renderArr();if(S.insAt!=null){toast('Now tap + Add on a song in Your songs: it goes in as song '+(k+1)+'.');document.getElementById('lib')?.scrollIntoView({behavior:'smooth',block:'start'})}return}
+  if(d.ins){const k=+d.ins;INSAT=INSAT===k?null:k;renderArr();if(INSAT!=null){toast('Now tap + Add on a song in Your songs: it goes in as song '+(k+1)+'.');document.getElementById('lib')?.scrollIntoView({behavior:'smooth',block:'start'})}return}
   if(d.ms){const s2=S.songs[+d.msk];s2[d.ms]=!s2[d.ms];b.classList.toggle('on',s2[d.ms]);msLive();save();renderArr();drawOv();return}
   if(d.tr)openTrans(+d.tr);if(d.tri)openTrans(+d.tri,true);
   if(d.up){snap();moveSongIdx(+d.up,+d.up-1);fixSel();renderAll();changed()}
@@ -918,12 +919,13 @@ $('#heads').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if
   if(a==='fixkey'||a==='unsemi'){snap();const was=keyOf(k);s.semi=a==='unsemi'?0:(s.semi||0)+fixSemi(k);restart();renderTr();changed();return toast(a==='unsemi'?'Key shift removed.':s.name+' moved '+(s.semi>0?'up ':'down ')+Math.abs(s.semi)+' semitone'+(Math.abs(s.semi)>1?'s':'')+': '+was+' → '+keyOf(k)+'.')}s[a]=!s[a];b.classList.toggle('on',s[a]);msLive();save()});
 $('#trPlay').onclick=()=>{if(live){stop();return}const w=trWin();if(!w)return;if(S.play<w[0]-8||S.play>w[1]+4)S.play=w[0]-4;play()};
 function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least two songs to the mix first.');S.view='arrange'}
+  if(S.view!=='trans'&&document.body.classList.contains('bigtr')){document.body.classList.remove('bigtr');const be=$('#bigEd');if(be)be.textContent='⤢ Big editor'}
   $('#vArr').classList.toggle('on',S.view==='arrange');$('#vTr').classList.toggle('on',S.view==='trans');
   ['#arr','#mixset'].forEach(q=>$(q).hidden=S.view!=='arrange');$('#tr').hidden=S.view!=='trans';$('#loopsec').hidden=S.view!=='trans'||!S.fine||S.lane!=='loops';
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
-function openTrans(k,triple){S.sz=null;S.extra=[];
+function openTrans(k,triple){if(!(k>0&&k<S.songs.length))return;S.sz=null;S.extra=[];
   const ids=S.songs.map(s=>s.uid);if(triple&&!ids[k+1])triple=false;syncOuts();const o=outOf(k);S.sel=triple?[ids[o],ids[k],ids[k+1]]:[ids[o],ids[k]];S.pair=0;S.fine=false;
   setView('trans');fitView();S.play=start(k)-4;dirty=true;draw();window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -1433,7 +1435,7 @@ function plRender(){
 function plTracksOnly(){const ts=SP.tracks,own=ts.map(owned),qq=norm(SP.q||'');
   if(SP.show===false){$('#plTracks').innerHTML='';return}
   $('#plTracks').innerHTML=ts.map((t,k)=>{if(SP.missing&&own[k])return'';if(qq&&!norm(t.name+' '+t.artists.join(' ')).includes(qq))return'';const q=encodeURIComponent(t.artists.join(' ')+' '+t.name),qf=encodeURIComponent(t.artists[0]+' '+t.name+' free download');
-    return `<div class="trk ${own[k]?'own':''}"><div><b>${esc(t.name)}</b> <span class="hint">${esc(t.artists.join(', '))}${t.ms?' · '+fmtT(t.ms/1000):''}</span> ${own[k]?'<span class="tag">✓ in your songs</span>':''}</div>${own[k]?'':`<div class="links"><a href="https://www.beatport.com/search?q=${q}" target="_blank" rel="noopener">Beatport</a><a href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp</a><a href="https://soundcloud.com/search?q=${q}" target="_blank" rel="noopener">SoundCloud</a><a href="https://soundcloud.com/search?q=${qf}" target="_blank" rel="noopener">Free download?</a></div>`}</div>`}).join('');
+    return `<div class="trk ${own[k]?'own':''}"><div><b>${esc(t.name)}</b> <span class="hint">${esc(t.artists.join(', '))}${t.ms?' · '+fmtT(t.ms/1000):''}</span> ${own[k]?'<span class="tag">✓ in your songs</span>':''}</div>${own[k]?'':`<div class="links"><a href="https://www.beatport.com/search?q=${q}" target="_blank" rel="noopener">Beatport</a><a href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp</a><a href="https://soundcloud.com/search?q=${q}" target="_blank" rel="noopener">SoundCloud</a><a href="https://soundcloud.com/search?q=${qf}" target="_blank" rel="noopener">Free download?</a><a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener" title="Listen on YouTube">▶ YouTube</a></div>`}</div>`}).join('');
 }
 $('#plsec').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
