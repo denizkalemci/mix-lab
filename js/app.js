@@ -142,10 +142,20 @@ function schedSong(g,k,from,to,t0,hor){
     const src=g.ctx.createBufferSource();src.buffer=P.buf;src.playbackRate.value=r;
     const sgn=g.ctx.createGain(),f=0.003;sgn.gain.setValueAtTime(0,when);sgn.gain.linearRampToValueAtTime(1,when+f);
     if(e<to||!g.offline){sgn.gain.setValueAtTime(1,when+dur-f);sgn.gain.linearRampToValueAtTime(0,when+dur)}
+    const nx=S.songs[k+1];if(nx&&nx.tr&&nx.tr.fx==='tape'&&nx.tlen>0){const E=start(k+1)+nx.tlen;if(a<=E-1&&e>=E-0.5){const at=b=>t0+(b-from)*k2;src.playbackRate.setValueAtTime(r,Math.max(at(E-1),when));src.playbackRate.linearRampToValueAtTime(r*0.05,at(E))}}
     src.connect(sgn);sgn.connect(N.inp);src.start(Math.max(when,g.ctx.currentTime),off+Math.max(0,g.ctx.currentTime-when)*r,dur*r);g.srcs.push(src);
   });
   return true;
 }
+// one-off effects that are not lanes: a white-noise riser into the end of a transition box
+let NOISE=null;function schedFx(g,from,to,t0){const c=g.ctx,k2=spb();
+  S.songs.forEach((B,k)=>{if(!k||!B.tr||B.tr.fx!=='riser'||!(B.tlen>0))return;const E=start(k)+B.tlen,R0=E-Math.min(8,B.tlen);if(E<=from||R0>=to)return;
+    if(!NOISE||NOISE.sampleRate!==c.sampleRate){NOISE=c.createBuffer(1,c.sampleRate*2,c.sampleRate);const d=NOISE.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+    const at=b=>t0+(b-from)*k2,s0=Math.max(R0,from),src=c.createBufferSource();src.buffer=NOISE;src.loop=true;
+    const f=c.createBiquadFilter();f.type='bandpass';f.Q.value=1.2;const gn=c.createGain();
+    const fr=b=>300*Math.pow(40,(b-R0)/(E-R0)),gv=b=>0.22*Math.pow((b-R0)/(E-R0),2);
+    f.frequency.setValueAtTime(fr(s0),at(s0));f.frequency.exponentialRampToValueAtTime(fr(E),at(E));gn.gain.setValueAtTime(gv(s0),at(s0));gn.gain.linearRampToValueAtTime(gv(E),at(E));gn.gain.linearRampToValueAtTime(0,at(E)+0.05);
+    src.connect(f);f.connect(gn);gn.connect(g.master);src.start(Math.max(at(s0),c.currentTime));src.stop(at(E)+0.1);g.srcs.push(src)})}
 const overl=(k,a,b)=>{const g=segs(k);return g.length&&g[0].t0<b&&g[g.length-1].t1>a};
 
 // ---------- buffers: decode + key lock, small cache ----------
@@ -208,7 +218,7 @@ async function play(){
   if(need.some(k=>!playable(k))){loading=true;$('#play').textContent='Loading…';await Promise.all(need.map(prep));loading=false;if(tok!==pTok)return}
   if(live)stop(true);
   const g=graph(c,false),t0=c.currentTime+0.1,to=lw?lw[1]:from+100000;LIVEG.add(g);
-  live={g,t0,from,to,lw};
+  live={g,t0,from,to,lw};schedFx(g,from,to,t0);
   tickSched();live.timer=setInterval(tickSched,150);
   $('#play').textContent='■ Stop';tick();
 }
@@ -310,7 +320,11 @@ let KEYED=null;
 function renderLib(){
   const q=$('#lq').value.trim().toLowerCase(),last=S.songs.length?LIB.get(S.songs[S.songs.length-1].songId)?.key?.camelot:null;
   const rows=[...LIB.values()].filter(r=>!r.demo&&(!q||r.name.toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
-  $('#lib').innerHTML=rows.map(r=>{
+  // next-song suggestions: best matches for the last song in the mix (key, BPM, energy)
+  let sug='';if(S.songs.length&&!q){const lk=S.songs.length-1,lr=Object.assign({},recOf(lk),{key:{camelot:keyOf(lk)}});
+    const c=[...LIB.values()].filter(r=>!r.demo&&r.status==='ready'&&!S.songs.some(s=>s.songId===r.id)).map(r=>[pairCost(lr,r),r]).sort((x,y)=>x[0]-y[0]).slice(0,4);
+    if(c.length)sug=`<div class="sug"><div class="hint" style="margin:0 0 4px">Good next songs after <b>${esc(S.songs[lk].name)}</b></div>${c.map(([v,r])=>`<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${r.bpm} BPM · <span class="key ${keyOk(keyOf(lk),r.key.camelot)?'ok':''}">${esc(r.key.camelot)}</span> · ${r.lufs} LUFS · ${v<1?'great match':v<2.5?'good match':'ok match'}</div></div><button class="sm pri" data-add="${r.id}">+ Mix</button></div>`).join('')}</div>`}
+  $('#lib').innerHTML=sug+rows.map(r=>{
     const ok=r.status==='ready',inMix=S.songs.some(s=>s.songId===r.id);
     const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last&&keyOk(last,r.key.camelot)?'ok':''}" data-kfix="${r.id}" title="${esc(r.key.name)}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}, tap to correct">${esc(r.key.camelot)}${r.key.manual?' ✎':''}</button>`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
     return `<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${meta}</div></div><button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>+ Mix</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
@@ -481,7 +495,7 @@ function renderArr(){
     if(k>0&&s.split){parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span></div>`)}
     else if(k>0){const ka=keyOf(k-1),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
       const trip=k+1<S.songs.length&&st[k+1]<songEnd(k-1);
-      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1]} · ${s.tlen} bars · ${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}</div>`)}
+      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}</div>`)}
     parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
   $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below, or try the demo mix.</p>';
@@ -505,13 +519,14 @@ function pairCost(ra,rb){const ka=ra?.key?.camelot,kb=rb?.key?.camelot;let c=0;
   if(ka&&kb){if(!keyOk(ka,kb)){const na=camNum(ka),nb=camNum(kb),d=Math.min((na-nb+12)%12,(nb-na+12)%12);c+=d<=2&&ka.slice(-1)===kb.slice(-1)?1.5:3}}else c+=1;
   c+=Math.abs((ra?.bpm||174)-(rb?.bpm||174))*0.4;
   if(ra?.lufs!=null&&rb?.lufs!=null){const d=rb.lufs-ra.lufs;c+=d<-1?(-d-1)*0.3:0}return c}
-function bestOrder(recs){const n=recs.length;if(n<3)return recs.map((_,i)=>i);const C=recs.map(a=>recs.map(b=>pairCost(a,b)));
-  const tot=o=>o.reduce((t,v,i)=>i?t+C[o[i-1]][v]:t,0)+(recs[o[0]]?.lufs??0)*0.02;let best=null,bc=1e9;
-  if(n<=8){const perm=(o,left)=>{if(!left.length){const t=tot(o);if(t<bc){bc=t;best=o.slice()}return}
-      if(tot(o)>=bc)return;left.forEach((v,i)=>{o.push(v);perm(o,left.filter((_,j)=>j!==i));o.pop()})};perm([],recs.map((_,i)=>i))}
-  else for(let s0=0;s0<n;s0++){const o=[s0],used=new Set(o);while(o.length<n){let bj=-1,bv=1e9;for(let j=0;j<n;j++)if(!used.has(j)&&C[o[o.length-1]][j]<bv){bv=C[o[o.length-1]][j];bj=j}o.push(bj);used.add(bj)}
-      const t=tot(o);if(t<bc){bc=t;best=o}}
-  return best}
+function topOrders(recs,N){const n=recs.length;if(n<3)return[recs.map((_,i)=>i)];const C=recs.map(a=>recs.map(b=>pairCost(a,b)));
+  const tot=o=>o.reduce((t,v,i)=>i?t+C[o[i-1]][v]:t,0)+(recs[o[0]]?.lufs??0)*0.02;const all=[];
+  if(n<=8){const perm=(o,left)=>{if(!left.length){all.push([tot(o),o.slice()]);return}left.forEach((v,i)=>{o.push(v);perm(o,left.filter((_,j)=>j!==i));o.pop()})};perm([],recs.map((_,i)=>i))}
+  else for(let s0=0;s0<n;s0++)for(let tryN=0;tryN<4;tryN++){const o=[s0],used=new Set(o);while(o.length<n){const c=[];for(let j=0;j<n;j++)if(!used.has(j))c.push([C[o[o.length-1]][j],j]);c.sort((a,b)=>a[0]-b[0]);const pick=c[Math.min(c.length-1,tryN&&Math.random()<0.3?1:0)][1];o.push(pick);used.add(pick)}all.push([tot(o),o])}
+  all.sort((a,b)=>a[0]-b[0]);const out=[],need=Math.max(2,Math.ceil(n/3));
+  for(const[,o]of all){if(out.every(q=>q.filter((v,i)=>v!==o[i]).length>=need))out.push(o);if(out.length>=(N||1))break}
+  return out}
+function bestOrder(recs){return topOrders(recs,1)[0]}
 // where a song's sound really ends (in its bars), ignoring a quiet fade or silent tail
 function audEnd(k){const r=recOf(k),s=S.songs[k];if(!r||!r.pf)return songBars(k);const f=r.pf,x=[...f].sort((u,v)=>u-v),thr=0.02*(x[Math.floor(0.9*(x.length-1))]||0);
   let i=f.length-1;while(i>0&&f[i]<thr)i--;return Math.max(0,(i/100-s.offset)/sBar(k))}
@@ -528,11 +543,18 @@ function autoMix(reord){if(S.songs.length<2)return toast('Add at least two songs
   if(S.songs.some(s=>s.split))return toast('Auto mix skips mixes with split songs. Remove the split parts first.');
   if(S.songs.some((s,k)=>!recOf(k)))return toast('Wait until every song has finished analysing.');
   snap();memoAll();for(let k=1;k<S.songs.length;k++)if(S.songs[k].tlen>0)clearRows(k,TRK);
-  if(reord){const ord=bestOrder(S.songs.map((_,k)=>Object.assign({},recOf(k),{key:{camelot:keyOf(k)}})));S.songs=ord.map(i=>S.songs[i])}
-  S.songs[0].entry=0;S.songs[0].inBar=S.songs[0].inBar||0;const dbl=$('#autoStyle').value==='double';let nd=0;for(let k=1;k<S.songs.length;k++){autoPair(k);if(dbl&&autoDouble(k))nd++}
-  let clash=0;for(let k=1;k<S.songs.length;k++)if(!keyOk(keyOf(k-1),keyOf(k)))clash++;
+  const dbl=$('#autoStyle').value==='double';let nd=0,clash=0;
+  const build=ord=>{if(ord)S.songs=ord.map(i=>S.songs[i]);S.songs[0].entry=0;S.songs[0].inBar=S.songs[0].inBar||0;nd=0;for(let k=1;k<S.songs.length;k++){autoPair(k);if(dbl&&autoDouble(k))nd++}
+    clash=0;for(let k=1;k<S.songs.length;k++)if(!keyOk(keyOf(k-1),keyOf(k)))clash++};
+  AUTOV=[];if(reord){const base=JSON.stringify(S.songs),ords=topOrders(S.songs.map((_,k)=>Object.assign({},recOf(k),{key:{camelot:keyOf(k)}})),3);
+    ords.slice().reverse().forEach((o,i)=>{S.songs=JSON.parse(base);build(o);AUTOV.unshift({songs:JSON.stringify(S.songs),clash,nd})})}
+  else build(null);AUTOI=0;autoVUI();
   fixSel();renderAll();changed();toast((reord?'Songs sorted and ':'')+(S.songs.length-1)+' transitions set up'+(dbl?' · '+nd+' double drop'+(nd===1?'':'s'):'')+(clash?' · '+clash+' key clash'+(clash>1?'es':'')+' (echo out used)':' · all keys match')+'. Undo brings back your old mix.')}
 $('#autoMix').onclick=()=>autoMix($('#autoMode').value==='all');
+// auto mix versions: up to 3 different song orders to compare
+let AUTOV=[],AUTOI=0;
+function autoVUI(){const el=$('#autoVers');if(!el)return;el.hidden=AUTOV.length<2;el.innerHTML=AUTOV.length<2?'':'<span class="hint" style="margin:0">Auto mix versions</span>'+AUTOV.map((v,i)=>`<button class="sm ${i===AUTOI?'on':''}" data-av="${i}">${i+1}${v.clash?' · '+v.clash+' clash'+(v.clash>1?'es':''):' · keys match'}</button>`).join('')}
+$('#autoVers').onclick=e=>{const b=e.target.closest('[data-av]');if(!b)return;const i=+b.dataset.av;if(i===AUTOI)return;snap();S.songs=JSON.parse(AUTOV[i].songs);AUTOI=i;autoVUI();fixSel();renderAll();changed();toast('Auto mix version '+(i+1)+': '+S.songs.map(s=>s.name.slice(0,14)).join(' → '))};
 function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)})}
 $('#mixlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -570,16 +592,26 @@ function renderTr(){
   $('#mpRow').hidden=!mpOpen;
   $('#trRows').innerHTML=ROWS.map(R=>{const v=B.tr[R.id],open=S.openRow===R.id,lab=v==='custom'?'Custom':(R.opts.find(o=>o[0]===v)||['','None'])[1];
     return `<div class="trow ${open?'open':''}"><button class="trh" data-row="${R.id}" aria-expanded="${open}"><i style="background:${R.c}"></i><span class="n">${R.n}</span><span class="v">${lab}</span><span class="c" aria-hidden="true">${open?'⌃':'⌄'}</span></button>${open?`<div class="trb"><div class="chips">${R.opts.map(o=>`<button class="sm ${v===o[0]?'on':''}" data-opt="${R.id}:${o[0]}">${o[1]}</button>`).join('')}</div><p class="hint">${R.note}</p><button class="sm" data-fine="${R.id}">✎ Fine-tune points</button></div>`:''}</div>`}).join('');
-  $('#kl2').classList.toggle('on',S.keyLock);$('#kl2').setAttribute('aria-checked',S.keyLock);$('#follow').classList.toggle('on',!!S.follow);$('#follow').setAttribute('aria-checked',!!S.follow);
+  $('#kl2').classList.toggle('on',S.keyLock);$('#kl2').setAttribute('aria-checked',S.keyLock);$('#follow').classList.toggle('on',!!S.follow);$('#phrase').classList.toggle('on',!!S.phrase);$('#phrase').setAttribute('aria-checked',!!S.phrase);$('#follow').setAttribute('aria-checked',!!S.follow);
   $('#fineBox').hidden=!S.fine;$('#simpleBox').hidden=!!S.fine;$('#loopsec').hidden=!S.fine||S.lane!=='loops';
   if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();showSel()}
   $('#ldeck').innerHTML=ix.map(kk=>`<option value="${kk}">${esc(S.songs[kk].name)}</option>`).join('');
   $('#trPrev').disabled=ix[1]<=1;$('#trNext').disabled=last>=S.songs.length-1;
-  dropPickUI(k);rowsPanel();versUI();loopUI();szUI();triUI();sizeCv();dirty=true;draw();
+  dropPickUI(k);rowsPanel();versUI();loopUI();szUI();triUI();rateUI();sizeCv();dirty=true;draw();
 }
 function sizeCv(){const n=selIdx().length,ph=innerWidth<700;const h=S.fine?Math.min(innerHeight*0.62,n*(ph?150:170)+RU):n*(ph?112:140)+RU;if(Math.abs(cv.clientHeight-h)>1)cv.style.height=h+'px'}
 $('#pairs').onclick=e=>{const b=e.target.closest('[data-pair]');if(!b)return;S.pair=+b.dataset.pair;fitView();renderTr()};
-function mainDrops(k){const l=secOf(k),o=[];let i=0;while(i<l.length){if(l[i]!=='drop'){i++;continue}let j=i;
+// drops = 4-bar phrase starts where the bass jumps to near full after a quieter stretch, at least 16 bars apart
+const DROPC={};
+function mainDrops(k){const r=recOf(k),s=S.songs[k];if(!r||!r.pl)return mainDropsOld(k);const key=r.id+'@'+s.bpm+'@'+s.offset+'@'+JSON.stringify(r.secOv2||{});if(DROPC[r.id]&&DROPC[r.id].key===key)return DROPC[r.id].v;
+  const sb=sBar(k),nb=Math.floor((r.dur-s.offset)/sb),E=[];for(let b=0;b<nb;b++){const i0=Math.max(0,Math.floor((s.offset+b*sb)*100)),i1=Math.min(r.pl.length,Math.floor((s.offset+(b+1)*sb)*100));let m=0;for(let q=i0;q<i1;q++)m+=r.pl[q];E.push(m/Math.max(1,i1-i0))}
+  const p90=[...E].sort((x,y)=>x-y)[Math.floor(0.9*(E.length-1))]||1e-6,mean=(a,b)=>{let t=0,n=0;for(let i=Math.max(0,a);i<Math.min(E.length,b);i++){t+=E[i];n++}return n?t/n:0};
+  // a drop: the next 8 bars are near full bass, the 4 bars before were clearly lower (build-up, break or a short pre-drop gap)
+  for(let i=0;i<E.length;i++)E[i]=Math.min(1,E[i]/p90);
+  const c=[];for(let b=4;b+8<=nb;b+=4){const after=mean(b,b+8),pre=mean(b-4,b),jump=after-pre;if(after>=0.8&&pre<=0.65&&jump>=0.25)c.push([jump,b])}
+  c.sort((x,y)=>y[0]-x[0]);const pick=[];for(const[j,b]of c)if(pick.every(q=>Math.abs(q-b)>=16))pick.push(b);pick.sort((x,y)=>x-y);
+  const v=pick.length?pick:mainDropsOld(k);DROPC[r.id]={key,v};return v}
+function mainDropsOld(k){const l=secOf(k),o=[];let i=0;while(i<l.length){if(l[i]!=='drop'){i++;continue}let j=i;
     while(j<l.length){if(l[j]==='drop'){j++;continue}let g=j;while(g<l.length&&l[g]!=='drop')g++;if(g<l.length&&g-j<4){j=g;continue}break}
     if(j-i>=16)o.push(i/2);i=j}
   return o.length?o:l.map((v,i2)=>v==='drop'&&(i2===0||l[i2-1]!=='drop')?i2/2:null).filter(v=>v!=null)}
@@ -654,6 +686,25 @@ function triApply(id){const ix=selIdx();if(ix.length!==3)return;const[k0,k1,k2]=
     B.dpick.on=false;C.dpick.on=false;S.play=d2[ia]-8}
   C.tri=id;fitView();renderTr();changed();toast(TRIP.find(t=>t[0]===id)[1].replace(/^\S+ /,'')+' set up for all three songs.')}
 $('#triChips').onclick=e=>{const b=e.target.closest('[data-tri3]');if(b)triApply(b.dataset.tri3)};
+// ---------- rate transitions (stored on the incoming song, shown in the mix list) ----------
+function rateUI(){const k=curIn();if(k==null)return;const v=S.songs[k].rate||0;$('#rate').innerHTML=[1,2,3,4,5].map(n=>`<button class="star ${n<=v?'on':''}" data-rate="${n}" aria-label="Rate ${n} of 5">${n<=v?'★':'☆'}</button>`).join('')}
+$('#rate').onclick=e=>{const b=e.target.closest('[data-rate]');if(!b)return;const k=curIn();if(k==null)return;const n=+b.dataset.rate,B=S.songs[k];B.rate=B.rate===n?0:n;rateUI();changed()};
+// ---------- copy a transition's shape to other pairs ----------
+function shapeOf(k){const d=JSON.parse(JSON.stringify(trData(k)));delete d.entry;delete d.inBar;d.lmode=null;return d}
+function copyTr(all){const k=curIn();if(k==null)return;const d=shapeOf(k),src=S.songs[k];snap();let n=0;
+  for(let j=1;j<S.songs.length;j++){if(j===k||(!all&&j!==k+1))continue;const B=S.songs[j];if(!(B.tlen>0))continue;keepCustom(j);const dd=JSON.parse(JSON.stringify(d));dd.entry=B.entry;dd.inBar=B.inBar;trApply(j,dd);B.mypre=src.mypre||null;B.vcur=-1;n++}
+  changed();renderTr();toast(n?'Copied this transition to '+n+' other transition'+(n>1?'s':'')+'. Undo puts them back.':'There is no next transition to copy to.')}
+$('#cpNext').onclick=()=>copyTr(false);
+$('#cpAll').onclick=()=>{const b=$('#cpAll');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again: overwrite all';setTimeout(()=>{b.dataset.sure='';b.textContent='Copy to all transitions'},2500);return}b.dataset.sure='';b.textContent='Copy to all transitions';copyTr(true)};
+// ---------- swipe left/right on the phone to move between transitions ----------
+{let sw=null;const tr=$('#tr');
+  tr.addEventListener('touchstart',e=>{const t=e.target;if(t.closest('#wrap,input,select,textarea,#mini,.chips'))return sw=null;const p=e.touches[0];sw={x:p.clientX,y:p.clientY,t:Date.now()}},{passive:true});
+  tr.addEventListener('touchend',e=>{if(!sw)return;const p=e.changedTouches[0],dx=p.clientX-sw.x,dy=p.clientY-sw.y;const ok=Math.abs(dx)>70&&Math.abs(dy)<45&&Date.now()-sw.t<600;sw=null;if(!ok)return;
+    const btn=dx<0?$('#trNext'):$('#trPrev');if(!btn.disabled){btn.click();toast(dx<0?'Next transition':'Previous transition')}},{passive:true})}
+// ---------- tracklist with times ----------
+function tracklist(){const st=starts(),sp=spb();return S.songs.map((s,k)=>{if(k&&s.split&&S.songs[k-1].songId===s.songId)return null;const t=k?st[k]+Math.min(s.tlen||0,16)/2:0;return fmtT(t*sp)+'  '+s.name}).filter(Boolean).join('\n')}
+$('#exList').onclick=async()=>{const txt=(S.mixName?S.mixName+'\n\n':'')+tracklist();$('#tlOut').hidden=false;$('#tlOut').value=txt;
+  try{await navigator.clipboard.writeText(txt);toast('Tracklist copied.')}catch(e){$('#tlOut').select();toast('Tracklist below: select and copy it.')}};
 // ---------- my presets: a transition's shape (length, rows, points, loops) saved by name, usable on any pair and in any mix ----------
 let MYP=[];try{MYP=JSON.parse(localStorage.getItem('mixlab_mypresets')||'[]')}catch(e){}
 let mpOpen=false;const saveMyp=()=>{try{localStorage.setItem('mixlab_mypresets',JSON.stringify(MYP))}catch(e){}dbPut('kv',MYP,'mypresets')};
@@ -675,6 +726,7 @@ $('#trRows').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k
   if(b.dataset.fine){const R=ROW[b.dataset.fine];S.fine=true;S.lane=R.id==='loop'?'loops':R.lanes[0];selPt=null;renderTr();fitView();draw();$('#wrap').scrollIntoView({block:'nearest'})}};
 $('#fineDone').onclick=()=>{S.fine=false;selPt=null;renderTr();fitView();draw();save()};
 $('#kl2').onclick=()=>{snap();S.keyLock=!S.keyLock;changed()};
+$('#phrase').onclick=()=>{S.phrase=!S.phrase;renderTr();save();toast(S.phrase?'Phrase snap on: songs slide in 8-bar steps that keep their phrases lined up. Your section detection may be off, so turn it off if it fights you.':'Phrase snap off.')};
 $('#follow').onclick=()=>{S.follow=!S.follow;renderTr();save();toast(S.follow?'Points now move with a song when you slide it.':'Points now stay put when you slide a song.')};
 $('#heads').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const k=+b.closest('[data-k]').dataset.k,s=S.songs[k],a=b.dataset.a;
   if(a==='fixkey'||a==='unsemi'){snap();const was=keyOf(k);s.semi=a==='unsemi'?0:(s.semi||0)+fixSemi(k);restart();renderTr();changed();return toast(a==='unsemi'?'Key shift removed.':s.name+' moved '+(s.semi>0?'up ':'down ')+Math.abs(s.semi)+' semitone'+(Math.abs(s.semi)>1?'s':'')+': '+was+' → '+keyOf(k)+'.')}s[a]=!s[a];b.classList.toggle('on',s[a]);msLive();save()});
@@ -866,8 +918,14 @@ const local=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.cli
 const snapT=(t,e)=>e&&e.altKey?t:sn(t);
 const sortL=k=>S.songs[k].lanes[S.lane].sort((a,b)=>a[0]-b[0]);
 // slide a song under the box: the first row moves the box the other way (and the view with it, so the box stays put on screen); other rows shift which part of that song plays
+// phrase snapping (optional): keep both songs' 8-bar phrases in step, i.e. (entry + A.inBar - B.inBar) is a multiple of 8
+const near8=(v,base)=>base+Math.round((v-base)/8)*8;
+function phraseD(dr,d){if(!S.phrase)return d;const ix=selIdx(),r=dr.r,p=S.pair||0,ib=k=>S.songs[k].inBar||0;
+  if(r<=p){const A=ix[r],B=ix[r+1];return dr.e[r+1]-near8(dr.e[r+1]-d,ib(B)-ib(A))}
+  if(r>p+1){const A=ix[r-1],B=ix[r];return near8(dr.e[r]+d,ib(B)-ib(A))-dr.e[r]}
+  const A=ix[p],B=dr.k;return dr.in0-near8(dr.in0-d,S.songs[B].entry+ib(A))}
 function slide(dr,d){
-  const ix=selIdx(),r=dr.r,p=S.pair||0;
+  const ix=selIdx(),r=dr.r,p=S.pair||0;d=phraseD(dr,d);
   const moveEntry=(kk,tgt)=>{tgt=Math.max(0,tgt);const B=S.songs[kk];if(tgt!==B.entry)boxEdit(kk,b=>{b.entry=tgt},S.follow)};
   if(r<=p){const kk=ix[r+1];moveEntry(kk,dr.e[r+1]-d);if(!S.fine)fitView();$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
   if(r>p+1){const kk=ix[r];moveEntry(kk,dr.e[r]+d);$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
@@ -982,8 +1040,8 @@ const ROWS=[
  {id:'vol',n:'Volume',c:'#38c6ff',lanes:['vol'],opts:[['xfade','Crossfade'],['cut','Swap in the middle'],['cutend','Swap at the end'],['chops','Step chops'],['double','Both at full'],['none','None']],note:'Crossfade brings the new song in and fades the old one out in the second half. Swaps cut on the beat. Step chops alternate the songs, shorter and shorter, like a drop swap. Both at full is for double drops.'},
  {id:'eq',n:'EQ',c:'#ffd166',lanes:['low','mid','high'],opts:[['start','Bass swap at the start'],['mid','Bass swap in the middle'],['end','Bass swap at the end'],['none','None']],note:'Only one bassline plays at a time. Pick where in the box the basslines swap.'},
  {id:'filt',n:'Filter',c:'#f15bb5',lanes:['filt'],opts:[['none','None'],['hp','High-pass out'],['lp','Low-pass in'],['both','Both']],note:'High-pass thins the old song out over the second half. Low-pass opens the new song up over the first half.'},
- {id:'fx',n:'Effects',c:'#9b7bff',lanes:['echo','verb'],opts:[['none','None'],['echo','Echo out'],['verb','Reverb tail'],['both','Echo and reverb']],note:'Echo and reverb build up on the old song over its last bars, then ring out.'},
- {id:'loop',n:'Looping',c:'#2fe08a',lanes:[],opts:[['none','None'],['l4','4-bar loop'],['lad','4 → 2 → 1'],['lad2','2 → 1 → ½']],note:'Loops the old song from the start of the box. A ladder halves the loop as the box goes on, so the old song rolls into the new one.'}];
+ {id:'fx',n:'Effects',c:'#9b7bff',lanes:['echo','verb'],opts:[['none','None'],['echo','Echo out'],['verb','Reverb tail'],['both','Echo and reverb'],['wash','Reverb wash-out'],['riser','Noise riser'],['tape','Tape stop']],note:'Echo and reverb build up on the old song over its last bars, then ring out. Wash-out drowns the old song in reverb over the second half. Noise riser sweeps white noise up into the end of the box. Tape stop slows the old song to a halt in the last bar.'},
+ {id:'loop',n:'Looping',c:'#2fe08a',lanes:[],opts:[['none','None'],['l4','4-bar loop'],['lad','4 → 2 → 1'],['lad2','2 → 1 → ½'],['stut','Stutter at the end']],note:'Stutter chops the last 3 bars into ½, ¼ then ⅛ bar repeats. Loops the old song from the start of the box. A ladder halves the loop as the box goes on, so the old song rolls into the new one.'}];
 const ROW=Object.fromEntries(ROWS.map(R=>[R.id,R]));const TRK=ROWS.map(R=>R.id);
 const PRESETS=[['fade','Fade',{vol:'xfade',eq:'none',filt:'none',fx:'none',loop:'none'}],['bass','Bass swap',{vol:'xfade',eq:'mid',filt:'none',fx:'none',loop:'none'}],['drop','Drop swap',{vol:'chops',eq:'none',filt:'none',fx:'none',loop:'none'}],['filter','Filter blend',{vol:'xfade',eq:'mid',filt:'both',fx:'none',loop:'none'}],['echo','Echo out',{vol:'cutend',eq:'none',filt:'hp',fx:'echo',loop:'none'}],['double','Double drop',{vol:'double',eq:'start',filt:'none',fx:'none',loop:'none'}],['roll','Loop roll',{vol:'xfade',eq:'end',filt:'none',fx:'none',loop:'lad'}]];
 function presetOf(tr){if(!tr)return'custom';for(const[id,,t]of PRESETS)if(TRK.every(r=>t[r]===tr[r]))return id;return'custom'}
@@ -1011,8 +1069,8 @@ function genRows(k,ids){
         for(let i=0;i<ch.length-1;i++){tt+=ch[i];const va=on?1:0,vb=on?0:1;a.vol.push([tt,1-va],[tt,va]);b.vol.push([tt,1-vb],[tt,vb]);on=1-on}}}
     if(id==='eq'&&(v==='start'||v==='mid'||v==='end')){const tt=v==='start'?X:v==='mid'?M:E;a.low=[[tt,1],[tt,0]];b.low=[[tt,0],[tt,1]]}
     if(id==='filt'){if(v==='hp'||v==='both')a.filt=[[M,0],[E,0.75]];if(v==='lp'||v==='both')b.filt=[[X,-0.85],[M,0]]}
-    if(id==='fx'){if(v==='echo'||v==='both')a.echo=[[Math.max(X,E-3),0],[Math.max(X,E-1),0.9]];if(v==='verb'||v==='both')a.verb=[[Math.max(X,E-4),0],[E,0.8]]}
-    if(id==='loop'){const pat=loopPat(v,L);if(pat)A.loops.push({at:X-so,pat})}
+    if(id==='fx'){if(v==='echo'||v==='both')a.echo=[[Math.max(X,E-3),0],[Math.max(X,E-1),0.9]];if(v==='verb'||v==='both')a.verb=[[Math.max(X,E-4),0],[E,0.8]];if(v==='wash')a.verb=[[X+L/2,0],[E,1]]}
+    if(id==='loop'){if(v==='stut'){const n=L>=3?3:1,pat=n===3?'1/2 1/2 1/4 1/4 1/4 1/4 '+Array(8).fill('1/8').join(' '):Array(8).fill('1/8').join(' ');A.loops.push({at:E-n-so,pat})}else{const pat=loopPat(v,L);if(pat)A.loops.push({at:X-so,pat})}}
   }
   for(const q of KEYS){if(a[q].length){A.lanes[q].push(...a[q].map(p=>[p[0]-so,p[1]]));A.lanes[q].sort((x,y)=>x[0]-y[0])}if(b[q].length){B.lanes[q].push(...b[q].map(p=>[p[0]-X,p[1]]));B.lanes[q].sort((x,y)=>x[0]-y[0])}}
 }
@@ -1056,7 +1114,7 @@ async function renderRange(from,to,onChunk,prog){
     const need=S.songs.map((s,k)=>k).filter(k=>overl(k,r0,b));
     for(const k of need)await prep(k);
     const oc=new OfflineAudioContext(2,len,sr),g=graph(oc,true);
-    need.forEach(k=>schedSong(g,k,r0,b+1,0,1e9));
+    need.forEach(k=>schedSong(g,k,r0,b+1,0,1e9));schedFx(g,r0,b+1,0);
     const out=await oc.startRendering();const skip=Math.round((a-r0)*k2*sr);
     await onChunk([out.getChannelData(0).subarray(skip),out.getChannelData(1).subarray(skip)]);
     prog((b-from)/(to-from));
@@ -1242,6 +1300,6 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
+window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }

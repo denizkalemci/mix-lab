@@ -90,6 +90,8 @@ code{overflow-wrap:anywhere}
 .lenrow span{font-weight:700;background:#1c212c;border-radius:20px;padding:9px 16px}
 .keyb{border:0;cursor:pointer;min-height:0;font:inherit;padding:1px 7px}.keysel{width:auto;min-height:30px;padding:2px 6px;font-size:13px}
 .pchip.my{border-color:#ffd166}.pchip.add,.pchip.del{background:none;border-style:dashed;color:#8c95a8}
+.rate{display:flex;gap:2px;margin-top:2px}.rate .star{min-height:28px;padding:0 3px;background:none;border:0;color:#ffd166;font-size:18px;line-height:1}
+.sug{border:1px dashed #303850;border-radius:12px;padding:8px 10px;margin-bottom:10px}
 .szrow span{font-weight:500;background:none;padding:0 4px;min-width:72px;text-align:center;color:#8c95a8}
 button.round{border-radius:22px;width:44px;padding:0;font-size:20px}
 .center{text-align:center}
@@ -125,6 +127,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div class="tools" style="margin-bottom:10px"><select id="mixSel" aria-label="Your saved mixes" style="width:auto;flex:1 1 180px;max-width:320px"></select><input type="text" id="mixName" aria-label="Mix name" style="width:auto;flex:1 1 140px;max-width:220px"><button class="sm" id="mixNew">+ New mix</button><button class="sm" id="mixDup">Duplicate</button><button class="sm" id="mixDel">Delete mix</button></div>
   <h2 id="mixTitle">Your mix</h2>
   <div class="tools" style="margin-bottom:8px"><button class="sm pri" id="autoMix">✦ Auto mix</button><select id="autoMode" aria-label="What auto mix changes" style="width:auto"><option value="all">Sort songs + set up transitions</option><option value="tr">Keep my order, set up transitions</option></select><select id="autoStyle" aria-label="Transition style for auto mix" style="width:auto"><option value="swap">Style: bass swaps</option><option value="double">Style: double drops</option></select></div>
+  <div class="tools" id="autoVers" hidden style="margin-bottom:8px"></div>
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
   <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
     <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aDrop" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
@@ -141,7 +144,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 
 <!-- TRANSITIONS -->
 <section id="tr" hidden>
-  <div class="trtop"><button class="sm" id="trBack">← Mix</button><div class="grow"><h2 style="margin:0">Edit transition</h2><div class="hint" style="margin:0" id="trSub"></div></div><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button></div>
+  <div class="trtop"><button class="sm" id="trBack">← Mix</button><div class="grow"><h2 style="margin:0">Edit transition</h2><div class="hint" style="margin:0" id="trSub"></div><div class="rate" id="rate" aria-label="Rate this transition"></div></div><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button></div>
   <div id="triRow" hidden style="margin:8px 0"><div class="chips" id="triChips"></div><p class="hint" id="triNote" style="margin:4px 0 0"></p></div>
   <div class="row" id="pairRow" hidden><span class="chips" id="pairs"></span></div>
   <div id="heads">
@@ -175,8 +178,10 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div class="tools" id="mpRow" hidden style="margin-top:8px"><input type="text" id="mpName" aria-label="Name for your preset" style="flex:1 1 180px;max-width:260px"><button class="sm pri" id="mpOk">Save preset</button><button class="sm" id="mpNo">Cancel</button></div>
   <div id="trRows"></div>
   <button class="toggle" id="kl2" role="switch"><span>Key lock (keep the pitch when the tempo changes)</span><i></i></button>
+  <button class="toggle" id="phrase" role="switch"><span>Phrase snap: keep both songs' 8-bar phrases in step when sliding</span><i></i></button>
   <button class="toggle" id="follow" role="switch"><span>Points move with a song when you slide it</span><i></i></button>
   <div class="tools vers" style="margin-top:10px"><span class="hint" style="margin:0">Versions</span><span id="vers" class="chips"></span><button class="sm" id="vSave">+ Save as new version</button><button class="sm" id="vUpd" hidden>Update</button></div>
+  <div class="tools" style="margin-top:8px"><button class="sm" id="cpNext">Copy to the next transition</button><button class="sm" id="cpAll">Copy to all transitions</button></div>
   <details class="more"><summary>Song tools: tempo, beat grid, start bar</summary><div class="list" id="rows"></div></details>
 </section>
 
@@ -213,7 +218,8 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 
 <section id="out">
   <h2>Export</h2>
-  <div class="chips"><button id="exF" class="pri">Whole mix (MP3)</button><button id="exT">Open transition only (MP3)</button></div>
+  <div class="chips"><button id="exF" class="pri">Whole mix (MP3)</button><button id="exT">Open transition only (MP3)</button><button id="exList">Copy tracklist</button></div>
+  <textarea id="tlOut" hidden readonly aria-label="Tracklist" style="width:100%;min-height:120px;margin-top:8px;font:14px Inter,sans-serif;color:#e9edf4;background:#0f1219;border:1px solid #303850;border-radius:10px;padding:8px"></textarea>
   <div class="bar"><i id="prog"></i></div>
   <p class="hint" id="exMsg">Renders the mix offline, piece by piece, into one MP3 you can play anywhere, screen off included.</p>
   <div id="exRes"></div>
@@ -230,7 +236,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=14"></script>
+<script src="js/app.js?v=15"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
