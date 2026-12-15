@@ -423,13 +423,19 @@ function songQuietEnd(k){const s=S.songs[k],g=segs(k);if(!g.length)return start(
 // the outgoing song of transition k: the song before it in the list if it is still playing when k comes in,
 // otherwise the latest earlier song that is (e.g. song 1 still playing after songs 2 and 3 of a triple drop ended)
 function playsAt(j,X){const g=segs(j);if(!g.some(x=>x.t0<=X+1e-6&&x.t1>X+1))return false;const so=start(j),v=S.songs[j].lanes.vol.filter(p=>p[0]+so<X-1e-6);return lv(v,1,X-so)>0.01}
+// is song j heard inside transition k's box [X,E]? its own generated points for this transition don't count
+function hasAudio(j,X,E,k){if(!segs(j).some(x=>x.t0<E-1e-6&&x.t1>X+1))return false;const so=start(j);let v=S.songs[j].lanes.vol.slice();
+  if(k!=null&&outOf(k)===j){const g=genRows(k,genIds(k),true);if(g)for(const[x,y]of g.a.vol){const i=v.findIndex(p=>Math.abs(p[0]-(x-so))<1e-6&&Math.abs(p[1]-y)<1e-6);if(i>=0)v.splice(i,1)}}
+  return[0,0.25,0.45].some(f=>lv(v,1,X+(E-X)*f-so)>0.01)}
 function pickOut(k){if(!(k>0))return-1;const X=start(k);if(playsAt(k-1,X))return k-1;for(let j=k-2;j>=0;j--)if(playsAt(j,X))return j;return k-1}
 function outOf(k){if(!(k>0))return-1;const u=S.songs[k].outU;if(u){const j=S.songs.findIndex(s=>s.uid===u);if(j>=0&&j<k)return j}return k-1}
 const insOf=j=>S.songs.map((s,m)=>m).filter(m=>m>0&&S.songs[m].tlen>0&&outOf(m)===j);
-// move each transition's generated rows to the song that is really playing when the new song comes in
-function syncOuts(){let ch=false;for(let k=1;k<S.songs.length;k++){const B=S.songs[k];if(!(B.tlen>0))continue;const was=outOf(k),now=pickOut(k);
-    if(now===was){if(!B.outU&&now>=0)B.outU=S.songs[now].uid;continue}
-    const ids=genIds(k);clearRows(k,ids);B.outU=S.songs[now].uid;genRows(k,ids);ch=true}
+// a transition keeps its outgoing song while that song still has audio inside the box; only when it has none
+// does it move to the song that is really playing (its generated rows are added there; nothing else is touched)
+function syncOuts(){let ch=false;for(let k=1;k<S.songs.length;k++){const B=S.songs[k];if(!(B.tlen>0))continue;const was=outOf(k),X=start(k);
+    if(hasAudio(was,X,X+B.tlen,k)){if(B.outU!==S.songs[was].uid)B.outU=S.songs[was].uid;continue}
+    const now=pickOut(k);if(now===was||!hasAudio(now,X,X+B.tlen,k)){B.outU=S.songs[was].uid;continue}
+    B.outU=S.songs[now].uid;genRows(k,genIds(k));ch=true}
   if(ch&&S.view==='trans'){const ix=selIdx();if(ix.length>=2){const o=outOf(ix[1]);if(o>=0&&ix[0]!==o){S.sel[0]=S.songs[o].uid;S.extra=(S.extra||[]).filter(u=>u!==S.sel[0])}}}
   return ch}
 function slots(){const ends=[],of=[];S.songs.forEach((s,k)=>{const st=start(k);let i=ends.findIndex(e=>e<=st+1e-6);if(i<0){i=ends.length;ends.push(0)}of.push(i);ends[i]=songQuietEnd(k)});return{of,n:Math.max(3,ends.length)}}
@@ -577,7 +583,8 @@ function renderArr(){
 // each transition is remembered by its song pair, so going back to an earlier order brings it back (per mix)
 const pairKey=k=>S.songs[k-1].uid+'>'+S.songs[k].uid;
 function memoAll(){S.trMem=S.trMem||{};for(let k=1;k<S.songs.length;k++){const B=S.songs[k];if(!(B.tlen>0))continue;S.trMem[pairKey(k)]=JSON.parse(JSON.stringify({d:trData(k),customSave:B.customSave||null,dropSave:B.dropSave||null,vers:B.vers||[],vcur:B.vcur??-1,dpick:B.dpick||null}))}}
-function reorder(fn){
+function reorder(fn,mv){
+  if(mv&&reorderKeep(fn,mv))return;
   memoAll();for(let k=1;k<S.songs.length;k++)if(S.songs[k].tlen>0)clearRows(k,TRK);
   fn();if(S.songs[0])S.songs[0].entry=0;
   for(let k=1;k<S.songs.length;k++){const B=S.songs[k];if(B.split&&S.songs[k-1].songId===B.songId&&!(B.tlen>0))continue;const m=S.trMem[pairKey(k)];
@@ -629,7 +636,19 @@ $('#autoMix').onclick=()=>autoMix($('#autoMode').value==='all');
 let AUTOV=[],AUTOI=0;
 function autoVUI(){const el=$('#autoVers');if(!el)return;el.hidden=AUTOV.length<2;el.innerHTML=AUTOV.length<2?'':'<span class="hint" style="margin:0">Auto mix versions</span>'+AUTOV.map((v,i)=>`<button class="sm ${i===AUTOI?'on':''}" data-av="${i}">${i+1}${v.clash?' · '+v.clash+' clash'+(v.clash>1?'es':''):' · keys match'}</button>`).join('')}
 $('#autoVers').onclick=e=>{const b=e.target.closest('[data-av]');if(!b)return;const i=+b.dataset.av;if(i===AUTOI)return;snap();S.songs=JSON.parse(AUTOV[i].songs);AUTOI=i;autoVUI();fixSel();renderAll();changed();toast('Auto mix version '+(i+1)+': '+S.songs.map(s=>s.name.slice(0,14)).join(' → '))};
-function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)})}
+function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)},S.songs[a].uid)}
+// move one song; everything else keeps its place in the mix (and its transitions). Falls back to the old way if the order can't allow it
+function reorderKeep(fn,mv){const abs=Object.fromEntries(S.songs.map((s,k)=>[s.uid,start(k)]));const snapS=JSON.stringify(S.songs);
+  memoAll();const k0=S.songs.findIndex(s=>s.uid===mv);if(k0>0&&S.songs[k0].tlen>0)clearRows(k0,genIds(k0));
+  S.songs.forEach(s=>{if(s.outU===mv)s.outU=null});fn();const k=S.songs.findIndex(s=>s.uid===mv),M=S.songs[k];
+  let prev=0,ok=true;const want=S.songs.map((s,i)=>{if(s.uid===mv)return null;const a=abs[s.uid];if(a<prev-1e-6)ok=false;prev=a;return a});
+  if(!ok){S.songs=JSON.parse(snapS);return false}
+  const nextKept=want.slice(k+1).find(v=>v!=null);let mt;
+  if(k===0)mt=0;else{const pl=songEnd(k-1)-start(k-1);mt=want[k-1]+Math.max(8,Math.floor((pl-32)/4)*4);if(nextKept!=null)mt=Math.min(mt,nextKept);mt=Math.max(want[k-1],mt)}
+  want[k]=mt;if(k===0&&want[1]!=null&&want[1]<0)return false;
+  S.songs.forEach((s,i)=>{s.entry=i?Math.max(0,want[i]-want[i-1]):0});
+  if(k>0){M.outU=null;const m=S.trMem[pairKey(k)];if(m&&m.d){const d=JSON.parse(JSON.stringify(m.d));d.entry=M.entry;trApply(k,d)}else{M.tlen=M.tlen>0?M.tlen:16;M.split=false;M.customSave=M.dropSave=M.dpick=null;M.vers=[];M.vcur=-1;M.lmode=null;M.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'bass')}}
+  return true}
 $('#mixlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.ms){const s2=S.songs[+d.msk];s2[d.ms]=!s2[d.ms];b.classList.toggle('on',s2[d.ms]);msLive();save();renderArr();drawOv();return}
@@ -1226,14 +1245,21 @@ function loopPat(v,L){
   const sz=v==='lad'?[4,2,1]:v==='lad2'?[2,1,0.5]:null;if(!sz)return null;
   const out=[];let rem=L;[L/2,L/4,Infinity].forEach((share,i)=>{let n=Math.floor(Math.min(share,rem)/sz[i]+1e-9);while(n-->0){out.push(sz[i]);rem-=sz[i]}});
   return out.length?out.join(' '):null}
+// generated rows are removed point by point (exactly what the preset made), so points of other, overlapping transitions
+// on the same songs are left alone; custom rows (and generated points that can't be found any more) clear the box
 function clearRows(k,ids){
   if(!(k>0))return;const o=outOf(k),A=S.songs[o],B=S.songs[k],X=start(k),E=X+B.tlen,so=start(o),inW=abs=>abs>=X-1e-6&&abs<=E+1e-6;
-  for(const id of ids){for(const q of ROW[id].lanes){A.lanes[q]=A.lanes[q].filter(p=>!inW(p[0]+so));B.lanes[q]=B.lanes[q].filter(p=>!inW(p[0]+X))}
-    if(id==='loop')A.loops=A.loops.filter(l=>!inW(l.at+so))}
+  const g=genRows(k,ids.filter(id=>B.tr[id]!=='custom'),true);
+  const take=(arr,pts,off)=>{const out=arr.slice();for(const[x,y]of pts){const i=out.findIndex(p=>Math.abs(p[0]-(x-off))<1e-6&&Math.abs(p[1]-y)<1e-6);if(i<0)return null;out.splice(i,1)}return out};
+  for(const id of ids){const gen=g&&B.tr[id]!=='custom';
+    for(const q of ROW[id].lanes){let na=gen?take(A.lanes[q],g.a[q],so):null,nb=gen?take(B.lanes[q],g.b[q],X):null;
+      A.lanes[q]=na||A.lanes[q].filter(p=>!inW(p[0]+so));B.lanes[q]=nb||B.lanes[q].filter(p=>!inW(p[0]+X))}
+    if(id==='loop'){let ok=gen;const L2=A.loops.slice();if(gen)for(const l of g.lp){const i=L2.findIndex(m=>Math.abs(m.at-l.at)<1e-6&&m.pat===l.pat);if(i<0){ok=false;break}L2.splice(i,1)}
+      A.loops=ok?L2:A.loops.filter(l=>!inW(l.at+so))}}
 }
-function genRows(k,ids){
+function genRows(k,ids,dry){
   if(!(k>0))return;const o=outOf(k),A=S.songs[o],B=S.songs[k],X=start(k),L=B.tlen,E=X+L,M=X+L/2,so=start(o),t=B.tr;if(!(L>0))return;
-  const a=emptyLanes(),b=emptyLanes();
+  const a=emptyLanes(),b=emptyLanes(),lp=[];
   for(const id of ids){const v=t[id];
     if(id==='vol'){
       if(v==='xfade'){b.vol=[[X,0],[X+L/4,1]];a.vol=[[M,1],[E,0]]}
@@ -1245,8 +1271,9 @@ function genRows(k,ids){
     if(id==='eq'&&(v==='start'||v==='mid'||v==='end')){const tt=v==='start'?X:v==='mid'?M:E;a.low=[[tt,1],[tt,0]];b.low=[[tt,0],[tt,1]]}
     if(id==='filt'){if(v==='hp'||v==='both')a.filt=[[M,0],[E,0.75]];if(v==='lp'||v==='both')b.filt=[[X,-0.85],[M,0]]}
     if(id==='fx'){if(v==='echo'||v==='both')a.echo=[[Math.max(X,E-3),0],[Math.max(X,E-1),0.9]];if(v==='verb'||v==='both')a.verb=[[Math.max(X,E-4),0],[E,0.8]];if(v==='wash')a.verb=[[X+L/2,0],[E,1]]}
-    if(id==='loop'){if(v==='stut'){const n=L>=3?3:1,pat=n===3?'1/2 1/2 1/4 1/4 1/4 1/4 '+Array(8).fill('1/8').join(' '):Array(8).fill('1/8').join(' ');A.loops.push({at:E-n-so,pat})}else{const pat=loopPat(v,L);if(pat)A.loops.push({at:X-so,pat})}}
+    if(id==='loop'){if(v==='stut'){const n=L>=3?3:1,pat=n===3?'1/2 1/2 1/4 1/4 1/4 1/4 '+Array(8).fill('1/8').join(' '):Array(8).fill('1/8').join(' ');lp.push({at:E-n-so,pat})}else{const pat=loopPat(v,L);if(pat)lp.push({at:X-so,pat})}}
   }
+  if(dry)return{a,b,lp,so,X};A.loops.push(...lp);
   for(const q of KEYS){if(a[q].length){A.lanes[q].push(...a[q].map(p=>[p[0]-so,p[1]]));A.lanes[q].sort((x,y)=>x[0]-y[0])}if(b[q].length){B.lanes[q].push(...b[q].map(p=>[p[0]-X,p[1]]));B.lanes[q].sort((x,y)=>x[0]-y[0])}}
 }
 // change a transition's box (entry and/or length); generated rows are redrawn for the new box, custom points inside the box move with it
@@ -1256,6 +1283,7 @@ function boxEdit(k,fn,noMove){
   if(d){const inW=ab=>ab>=X0-1e-6&&ab<=E0+1e-6;
     for(const id of TRK.filter(i=>B.tr[i]==='custom')){for(const q of ROW[id].lanes){A.lanes[q].forEach(p=>{if(inW(p[0]+so))p[0]+=d});A.lanes[q].sort((x,y)=>x[0]-y[0])}if(id==='loop')A.loops.forEach(l=>{if(inW(l.at+so))l.at+=d})}}
   genRows(k,ids);B.vcur=-1;
+  const de=B.entry-e0,N=S.songs[k+1];if(de&&N&&N.outU&&N.outU!==B.uid)N.entry=Math.max(0,N.entry-de);
 }
 function keepCustom(k){const B=S.songs[k];if(B.lmode==='drops'){B.dropSave=JSON.parse(JSON.stringify(trData(k)));return}if(TRK.some(i=>B.tr[i]==='custom'))B.customSave=JSON.parse(JSON.stringify(trData(k)))}
 function setRow(k,id,v){keepCustom(k);S.songs[k].mypre=null;clearTri(k);S.songs[k].lmode=null;clearRows(k,[id]);S.songs[k].tr[id]=v;genRows(k,[id]);S.songs[k].vcur=-1}
