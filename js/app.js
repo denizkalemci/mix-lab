@@ -134,7 +134,7 @@ $('#toTr').onclick=()=>{const was=!!live;if(was)stop(true);S.play=S.bIn-4;const 
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
-try{WK=new Worker('js/worker.js');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)};WK.onerror=()=>{}}catch(e){WK=null}
+try{WK=new Worker('js/worker.js?v=2');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)};WK.onerror=()=>{}}catch(e){WK=null}
 const work=(msg,tr,prog)=>new Promise((res,rej)=>{if(!WK)return rej(new Error('Analysis is not available in this browser'));const id=++wid;wcb.set(id,{res,rej,prog});WK.postMessage({...msg,id},tr||[])});
 async function analyzeBuf(b){
   const L=b.getChannelData(0).slice(),R=(b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)).slice();
