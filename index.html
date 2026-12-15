@@ -127,7 +127,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
   <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
     <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aDrop" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
-  <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition. Colours along the bottom: <span style="color:#ff5d5d">drop</span>, <span style="color:#ffd166">build-up</span>, <span style="color:#5aa9ff">breakdown</span>, grey intro and outro.</p>
+  <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition.</p>
   <div class="list" id="mixlist"></div>
   <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
 </section>
@@ -149,7 +149,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div id="simpleBox">
     <div class="lenrow"><button class="sm" id="trReset" aria-label="Back to the start of the transition">⇤ Start</button><button class="round" id="lenDn" aria-label="Shorter transition">−</button><span id="lenTxt">16 bars</span><button class="round" id="lenUp" aria-label="Longer transition">+</button></div>
     <div class="lenrow szrow"><button class="round" id="szo" aria-label="Zoom out">−</button><span id="szTxt">Zoom</span><button class="round" id="szi" aria-label="Zoom in">+</button><button class="sm" id="szFit" hidden>Fit</button></div>
-    <p class="hint center">The frame stays still. Slide either song left or right to choose <b>where</b> they meet. Use − + to make the transition longer or shorter (it grows at the end). The faded part of a song is what comes before it starts playing. Tap the coloured strip on a song to correct its sections.</p>
+    <p class="hint center">The frame stays still. Slide either song left or right to choose <b>where</b> they meet. Use − + to make the transition longer or shorter (it grows at the end). The faded part of a song is what comes before it starts playing.</p>
   </div>
   <div id="headBot"></div>
   </div>
@@ -225,7 +225,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/app.js?v=12"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>

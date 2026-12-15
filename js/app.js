@@ -6,6 +6,8 @@ const fmtT=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%6
 const fmtB=v=>v>=1?String(v):v===0.5?'½':v===0.25?'¼':v===0.125?'⅛':String(v);
 const LN={vol:{n:'Volume',d:1,lo:0,hi:1,c:'#38c6ff'},low:{n:'Bass',d:1,lo:0,hi:1,c:'#ffd166'},mid:{n:'Mids',d:1,lo:0,hi:1,c:'#f4a261'},high:{n:'Highs',d:1,lo:0,hi:1,c:'#e9c46a'},filt:{n:'Filter',d:0,lo:-1,hi:1,c:'#f15bb5'},echo:{n:'Echo',d:0,lo:0,hi:1,c:'#9b7bff'},verb:{n:'Reverb',d:0,lo:0,hi:1,c:'#2ee6c5'}};
 const KEYS=Object.keys(LN);
+// section colours are hidden for now (tapped by accident); detection still feeds Auto mix, drops and Jump to drop
+const SHOWSEC=false;
 const COLS=['#38c6ff','#ff8a3d','#b388ff'];
 const emptyLanes=()=>Object.fromEntries(KEYS.map(k=>[k,[]]));
 const uid=()=>'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -352,7 +354,7 @@ function drawOv(){
       const v=lv(s.lanes.vol,1,t-st[k]);oc.globalAlpha=0.3+0.7*v;oc.fillStyle=COLS[k%3];const hf=Math.min(1,mf*0.9)*A;oc.fillRect(x,mid-hf,1,hf*2);oc.fillStyle='#f3ead8';const hl=Math.min(1,ml*1.3)*A*0.85;oc.fillRect(x,mid-hl,1,hl*2);oc.globalAlpha=1}
     oc.fillStyle='rgba(12,14,19,.55)';
     for(let x=Math.max(0,Math.floor(x0));x<Math.min(w,x1);x+=2){const t=a+(x/w)*(b-a);
-      if(sec.length){const bb=songBarAt(g,t);if(bb!=null){const lab=secAt(sec,bb);if(lab){oc.fillStyle=SECC[lab];oc.fillRect(x,y+lh-10,2,5);oc.fillStyle='rgba(12,14,19,.55)'}}}}
+      if(SHOWSEC&&sec.length){const bb=songBarAt(g,t);if(bb!=null){const lab=secAt(sec,bb);if(lab){oc.fillStyle=SECC[lab];oc.fillRect(x,y+lh-10,2,5);oc.fillStyle='rgba(12,14,19,.55)'}}}}
     oc.save();oc.beginPath();oc.rect(Math.max(0,x0),y,x1-Math.max(0,x0),lh-4);oc.clip();oc.font='600 12px Inter';const nm=(k+1)+'. '+s.name,nw=oc.measureText(nm).width;oc.fillStyle='rgba(12,14,19,.75)';oc.fillRect(Math.max(0,x0)+4,y+4,nw+8,17);oc.fillStyle=COLS[k%3];oc.fillText(nm,Math.max(0,x0)+8,y+17);oc.restore();
     for(const q of ['vol','low','filt']){const pts=s.lanes[q];if(!pts.length)continue;const L=LN[q],Y=v=>y+5+(1-(v-L.lo)/(L.hi-L.lo))*(lh-18);
       oc.save();oc.beginPath();oc.rect(x0,y,x1-x0,lh-4);oc.clip();oc.strokeStyle=L.c;oc.lineWidth=1.6;oc.beginPath();oc.moveTo(x0,Y(lv(pts,L.d,g[0].t0-st[k])));for(const[px,py]of pts)oc.lineTo(X(px+st[k]),Y(py));oc.lineTo(x1,Y(lv(pts,L.d,g[g.length-1].t1-st[k])));oc.stroke();oc.restore()}
@@ -428,7 +430,7 @@ $('#tourPrev').onclick=()=>tourGo(-1);$('#tourNext').onclick=()=>tourGo(1);
 function aTools(){const k=aselK();['#aSplit','#aTrim','#aDrop','#aRm'].forEach(q=>$(q).disabled=k<0);if(k>=0)$('#aTrim').textContent=k<S.songs.length-1?'Trim end to the next transition':'Trim end at playhead'}
 $('#aSplit').onclick=()=>{const k=aselK();if(k>=0)splitAt(k,livePos())};
 $('#aTrim').onclick=()=>{const k=aselK();if(k<0)return;const s=S.songs[k];const e=k<S.songs.length-1?start(k+1)+S.songs[k+1].tlen-start(k):livePos()-start(k);if(!(e>=4))return toast('Move the playhead inside the song first.');snap();s.end=Math.round(e*4)/4;changed();toast(s.name+' now ends after '+s.end+' bars.')};
-$('#aDrop').onclick=()=>{const k=aselK();if(k<0)return;const t=dropAt(k);if(t==null)return toast('No drop found in '+S.songs[k].name+'. You can mark sections by tapping the coloured strip in the Transitions view.');seekTo(t);toast('Playhead on the first drop of '+S.songs[k].name+'.')};
+$('#aDrop').onclick=()=>{const k=aselK();if(k<0)return;const t=dropAt(k);if(t==null)return toast('No drop found in '+S.songs[k].name+'.');seekTo(t);toast('Playhead on the first drop of '+S.songs[k].name+'.')};
 $('#aRm').onclick=()=>{const k=aselK();if(k<0)return;const b=$('#aRm');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to remove';setTimeout(()=>{b.dataset.sure='';b.textContent='Remove'},2500);return}
   b.dataset.sure='';b.textContent='Remove';snap();reorder(()=>S.songs.splice(k,1));S.asel=null;fixSel();renderAll();changed()};
 
@@ -577,7 +579,7 @@ $('#dpA').onchange=$('#dpB').onchange=()=>{const k=curIn();if(k==null)return;lin
 function lineUpDrops(ia,ib,kk,q){
   const k=kk??curIn();if(k==null)return;const o=k-1,A=S.songs[o],B=S.songs[k];
   const daB=mainDrops(o),dbB=mainDrops(k),da=daB.map(b=>start(o)+(b-A.inBar)),db=dbB;
-  if(!da.length||!db.length)return q?false:toast('Could not find a drop in '+(!da.length?A.name:B.name)+'. Tap its coloured strip to mark the drop, then try again.');
+  if(!da.length||!db.length)return q?false:toast('Could not find a drop in '+(!da.length?A.name:B.name)+'. Try sliding the songs by hand instead.');
   const cur=start(k);if(ia==null){ia=da.findIndex(t=>t>=cur&&t>start(o));if(ia<0)ia=da.length-1}if(ib==null)ib=db.findIndex(b=>b>=2);if(ib<0)ib=0;
   const TA=da[ia],dB=db[ib],lead=Math.min(16,dB);
   if(TA-lead<start(o))return q?false:toast('The drop of '+A.name+' is too early to line up with.');
@@ -689,7 +691,7 @@ function drawLayer(){
       const p={f:rc.pf,l:rc.pl,rate:100},sb=sBar(k),step=(S.vb-S.va)/W,A=h/2-10;
       for(let x=0;x<W;x++){
         const t=tOf(x);let b=songBarAt(sg,t),pre=false;if(b===null){if(!sg.length||t>=sg[0].t0)continue;b=sg[0].sb-(sg[0].t0-t);pre=true}
-        if(sec.length){const lab=secAt(sec,b);if(lab){c.fillStyle=SECC[lab];c.fillRect(x,y0+2,1,5)}}
+        if(SHOWSEC&&sec.length){const lab=secAt(sec,b);if(lab){c.fillStyle=SECC[lab];c.fillRect(x,y0+2,1,5)}}
         const sec2=s.offset+b*sb;if(sec2<0)continue;const i0=Math.floor(sec2*p.rate),i1=Math.max(i0+1,Math.floor((sec2+step*sb)*p.rate));
         let mf=0,ml=0;for(let q=i0;q<i1&&q<p.f.length;q++){if(p.f[q]>mf)mf=p.f[q];if(p.l[q]>ml)ml=p.l[q]}
         const vol=pre?0:lv(s.lanes.vol,1,t-st[k]),bass=lv(s.lanes.low,1,t-st[k]);c.globalAlpha=pre?0.16:0.28+0.72*vol;
@@ -806,7 +808,7 @@ cv.addEventListener('pointerdown',e=>{
   if(Math.abs(x-xOf(livePos()))<9&&y<RU+40){drag={head:true};return}
   if(y<RU){drag={ruler:true,x0:x,va:S.va,vb:S.vb};return}
   const r=rowAt(y),k=kOfRow(r);if(k==null)return;const t=tOf(x);
-  if(y<rowG(r).y0+11){drag={secTap:true,r,k,x0:x};return}
+  if(SHOWSEC&&y<rowG(r).y0+11){drag={secTap:true,r,k,x0:x};return}
   const bk=curIn(),B=S.songs[bk],ent=selIdx().map(kk=>S.songs[kk].entry);
   const base={r,k,x0:x,y0:y,t0:t,e:ent,in0:S.songs[k].inBar,va:S.va,vb:S.vb};
   if(S.fine){
@@ -985,11 +987,15 @@ async function renderRange(from,to,onChunk,prog){
     prog((b-from)/(to-from));
   }
 }
+// where the mix really goes quiet: each song ends at the earliest of its trim end, its audible end and the point its volume line drops to zero for good
+function soundEnd(){let m=0;S.songs.forEach((s,k)=>{const g=segs(k);if(!g.length)return;let e=g[g.length-1].t1;const o=start(k);
+  const v=s.lanes.vol;if(v.length&&v[v.length-1][1]<0.01){let i=v.length-1;while(i>0&&v[i-1][1]<0.01)i--;e=Math.min(e,o+v[i][0])}
+  if(!s.loops.length)e=Math.min(e,o+audEnd(k)-s.inBar);m=Math.max(m,e)});return m||mixEnd()}
 async function exportMix(full){
   if(!S.songs.length)return toast('Add songs to the mix first.');
   if(!window.lamejs)return toast('The MP3 encoder has not loaded yet. Check your connection and try again.');
   stop();const bar=$('#prog'),msg=$('#exMsg'),pr=v=>bar.style.width=(v*100).toFixed(1)+'%';
-  let from=0,to=mixEnd();
+  let from=0,to=soundEnd();
   if(!full){const w=trWin();if(!w)return toast('Open a transition first.');from=Math.max(0,w[0]-16);to=w[1]+16}
   to+=2;
   $('#exT').disabled=$('#exF').disabled=true;msg.textContent='Rendering…';pr(0.02);
@@ -1161,6 +1167,6 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
+window.__mix={S:()=>S,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }
