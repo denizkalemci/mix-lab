@@ -44,6 +44,7 @@ input[type=file]{display:none}
 .tabs button{flex:none;min-height:40px;font-size:13px;border-left:3px solid var(--lc,#555)}
 #wrap{position:relative;margin:10px -14px;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;width:100%;height:min(62vh,420px)}
+#mini{height:34px;border-radius:8px;margin:-2px 0 8px;touch-action:none;cursor:pointer}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tools .grow{flex:1}
 #pos{font:600 15px "Space Grotesk",monospace;min-width:92px}
@@ -104,6 +105,7 @@ input[type=search]{width:auto;flex:1 1 160px}
 <section>
   <div class="tabs" id="tabs"></div>
   <div id="wrap"><canvas id="cv"></canvas></div>
+  <canvas id="mini" aria-label="Overview of the whole mix: tap or drag to scroll"></canvas>
   <div id="sel"></div>
   <div class="tools">
     <button class="pri" id="play">▶ Play</button>
@@ -120,7 +122,11 @@ input[type=search]{width:auto;flex:1 1 160px}
     <button class="sm" id="delpt" disabled>Delete point</button>
     <button class="sm" id="clrl">Clear lane</button>
   </div>
-  <p class="hint">Tap to add a point, drag to move it, double-tap to delete. Turn on <b>Hard cut</b> to make instant on/off jumps (for drop swaps and chops). Drag empty space to scroll, pinch or use −/+ to zoom, tap the bar numbers to move the playhead.</p>
+  <div class="tools" style="margin-top:8px">
+    <span class="hint" style="margin:0;color:var(--a)">Deck A</span><button class="sm" data-ms="mute:0">Mute</button><button class="sm" data-ms="solo:0">Solo</button>
+    <span class="hint" style="margin:0 0 0 8px;color:var(--b)">Deck B</span><button class="sm" data-ms="mute:1">Mute</button><button class="sm" data-ms="solo:1">Solo</button>
+  </div>
+  <p class="hint">Tap to add a point and drag it to move. Hard cuts have a square handle that slides the cut left or right, and their round ends set the levels. Double-tap a point to delete it. Drag a waveform to slide the song (by bars, or hold Shift for beats). Drag the bar numbers or the strip below to scroll, tap them to move the playhead, and pinch or use −/+ to zoom. Everything snaps: hold Alt to place freely. Mute and Solo only affect what you hear, never the export.</p>
 </section>
 
 <section id="loopsec" hidden>
@@ -185,7 +191,7 @@ input[type=search]{width:auto;flex:1 1 160px}
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/app.js?v=3"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
 </html>
