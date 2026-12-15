@@ -216,7 +216,7 @@ async function loadDeck(i,id,keep){
     const d=S.decks[i];
     if(!keep){snap();Object.assign(d,{songId:id,name:rec.name,bpm:rec.bpm,offset:rec.offset,inBar:0});
       if(i===1&&bufs[0]){const a=songBars(0);S.bIn=Math.max(16,Math.floor((a-S.decks[0].inBar-32)/4)*4)}fitView()}
-    for(const k of DEC.keys())if(!deckUses(k)&&!queue.includes(k))DEC.delete(k);
+    for(const k of [...DEC.keys()])if(!deckUses(k)&&!queue.includes(k)&&!LIB.get(k)?.demo)DEC.delete(k);
     syncUI();renderLib();changed();prepAll();
     if(!keep)toast(rec.name+': '+rec.bpm+' BPM, key '+rec.key.camelot);
   }catch(e){toast(String(e.message||e))}
