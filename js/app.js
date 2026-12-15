@@ -196,7 +196,7 @@ function tickSched(){
   else if(tour&&pos>=tour.list[tour.i][1]){tour.i++;if(tour.i>=tour.list.length){stop();toast('That was every transition.')}else{stop(true);S.play=tour.list[tour.i][0];toast('Transition '+(tour.i+1)+' of '+tour.list.length);play()}}
 }
 let tour=null;
-function stop(keep){if(!keep&&tour){tour=null;$('#playAll').textContent='▶ Play all transitions'}if(!live)return;clearInterval(live.timer);live.g.srcs.forEach(s=>{try{s.stop()}catch(e){}});const m=live.g.master;setTimeout(()=>m.disconnect(),60);if(!keep)S.play=livePos();live=null;$('#play').textContent='▶ Play';draw();drawOv()}
+function stop(keep){if(!keep&&tour){tour=null;$('#playAll').textContent='▶ Play all transitions';$('#tourPrev').hidden=$('#tourNext').hidden=true}if(!live)return;clearInterval(live.timer);live.g.srcs.forEach(s=>{try{s.stop()}catch(e){}});const m=live.g.master;setTimeout(()=>m.disconnect(),60);if(!keep)S.play=livePos();live=null;$('#play').textContent='▶ Play';draw();drawOv()}
 const livePos=()=>live?live.from+Math.max(0,actx.currentTime-live.t0)/spb():S.play;
 function restart(){if(!live)return;const p=livePos();stop(true);S.play=p;play()}
 function tick(){if(!live)return;const p=livePos();
@@ -387,8 +387,10 @@ function splitAt(k,p){
   S.songs.splice(k+1,0,n);S.asel=n.uid;renderAll();changed();toast('Split '+s.name+' in two. Each part can be moved, trimmed or removed.');
 }
 function playAll(){if(tour){stop();return}const list=S.songs.map((x,k)=>k).filter(k=>k>0&&S.songs[k].tlen>0).map(k=>[Math.max(0,start(k)-8),start(k)+S.songs[k].tlen+8]);
-  if(!list.length)return toast('Add at least two songs to the mix first.');if(live)stop(true);tour={list,i:0};S.play=list[0][0];$('#playAll').textContent='■ Stop';toast('Transition 1 of '+list.length+'. Each plays with 8 bars either side.');play()}
+  if(!list.length)return toast('Add at least two songs to the mix first.');if(live)stop(true);tour={list,i:0};S.play=list[0][0];$('#playAll').textContent='■ Stop';$('#tourPrev').hidden=$('#tourNext').hidden=false;toast('Transition 1 of '+list.length+'. Each plays with 8 bars either side.');play()}
 $('#playAll').onclick=playAll;
+function tourGo(d){if(!tour)return;tour.i=Math.max(0,Math.min(tour.list.length-1,tour.i+d));stop(true);S.play=tour.list[tour.i][0];toast('Transition '+(tour.i+1)+' of '+tour.list.length);play()}
+$('#tourPrev').onclick=()=>tourGo(-1);$('#tourNext').onclick=()=>tourGo(1);
 function aTools(){const k=aselK();['#aSplit','#aTrim','#aDrop','#aRm'].forEach(q=>$(q).disabled=k<0);if(k>=0)$('#aTrim').textContent=k<S.songs.length-1?'Trim end to the next transition':'Trim end at playhead'}
 $('#aSplit').onclick=()=>{const k=aselK();if(k>=0)splitAt(k,livePos())};
 $('#aTrim').onclick=()=>{const k=aselK();if(k<0)return;const s=S.songs[k];const e=k<S.songs.length-1?start(k+1)+S.songs[k+1].tlen-start(k):livePos()-start(k);if(!(e>=4))return toast('Move the playhead inside the song first.');snap();s.end=Math.round(e*4)/4;changed();toast(s.name+' now ends after '+s.end+' bars.')};
@@ -479,28 +481,38 @@ function renderTr(){
   if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();showSel()}
   $('#ldeck').innerHTML=ix.map(kk=>`<option value="${kk}">${esc(S.songs[kk].name)}</option>`).join('');
   $('#trPrev').disabled=ix[1]<=1;$('#trNext').disabled=last>=S.songs.length-1;
-  rowsPanel();versUI();loopUI();sizeCv();dirty=true;draw();
+  dropPickUI(k);rowsPanel();versUI();loopUI();sizeCv();dirty=true;draw();
 }
 function sizeCv(){const n=selIdx().length,ph=innerWidth<700;const h=S.fine?Math.min(innerHeight*0.62,n*(ph?150:170)+RU):n*(ph?112:140)+RU;if(Math.abs(cv.clientHeight-h)>1)cv.style.height=h+'px'}
 $('#pairs').onclick=e=>{const b=e.target.closest('[data-pair]');if(!b)return;S.pair=+b.dataset.pair;fitView();renderTr()};
-function lineUpDrops(){
+function mainDrops(k){const l=secOf(k),o=[];let i=0;while(i<l.length){if(l[i]!=='drop'){i++;continue}let j=i;
+    while(j<l.length){if(l[j]==='drop'){j++;continue}let g=j;while(g<l.length&&l[g]!=='drop')g++;if(g<l.length&&g-j<4){j=g;continue}break}
+    if(j-i>=16)o.push(i/2);i=j}
+  return o.length?o:l.map((v,i2)=>v==='drop'&&(i2===0||l[i2-1]!=='drop')?i2/2:null).filter(v=>v!=null)}
+function dropPickUI(k){const o=k-1,A=S.songs[o],da=mainDrops(o),db=mainDrops(k),P=S.songs[k].dpick||{};
+  $('#dpA').innerHTML=da.map((b,i)=>`<option value="${i}" ${P.ia===i?'selected':''}>Drop ${i+1} · its bar ${b+1}</option>`).join('');
+  $('#dpB').innerHTML=db.map((b,i)=>`<option value="${i}" ${P.ib===i?'selected':''}>Drop ${i+1} · its bar ${b+1}</option>`).join('');
+  $('#dpAn').textContent=A.name;$('#dpBn').textContent=S.songs[k].name;$('#dropPick').hidden=!P.on}
+$('#dpA').onchange=$('#dpB').onchange=()=>{const k=curIn();if(k==null)return;lineUpDrops(+$('#dpA').value,+$('#dpB').value)};
+function lineUpDrops(ia,ib){
   const k=curIn();if(k==null)return;const o=k-1,A=S.songs[o],B=S.songs[k];
-  const la=secOf(o),lb=secOf(k),firsts=l=>l.map((v,i)=>v==='drop'&&(i===0||l[i-1]!=='drop')?i/2:null).filter(v=>v!=null);
-  const da=firsts(la).map(b=>start(o)+(b-A.inBar)).filter(t=>t>start(o)),db=firsts(lb).filter(b=>b>=2);
+  const daB=mainDrops(o),dbB=mainDrops(k),da=daB.map(b=>start(o)+(b-A.inBar)),db=dbB;
   if(!da.length||!db.length)return toast('Could not find a drop in '+(!da.length?A.name:B.name)+'. Tap its coloured strip to mark the drop, then try again.');
-  const cur=start(k),TA=da.find(t=>t>=cur)??da[da.length-1],dB=db[0],lead=Math.min(16,dB);
+  const cur=start(k);if(ia==null){ia=da.findIndex(t=>t>=cur&&t>start(o));if(ia<0)ia=da.length-1}if(ib==null)ib=db.findIndex(b=>b>=2);if(ib<0)ib=0;
+  const TA=da[ia],dB=db[ib],lead=Math.min(16,dB);
   if(TA-lead<start(o))return toast('The drop of '+A.name+' is too early to line up with.');
-  snap();boxEdit(k,b=>{b.entry=TA-lead-start(o);b.tlen=Math.max(lead+16,b.tlen)});B.inBar=dB-lead;
+  keepCustom(k);snap();B.dpick={ia,ib,on:true};boxEdit(k,b=>{b.entry=TA-lead-start(o);b.tlen=Math.max(lead+16,b.tlen)});B.inBar=dB-lead;
   clearRows(k,TRK);B.tr={vol:'double',eq:'none',filt:'none',fx:'none',loop:'none'};genRows(k,TRK);
   const at=TA-start(k);B.lanes.low=B.lanes.low.filter(p=>p[0]<0||p[0]>B.tlen);const so=start(o);A.lanes.low=A.lanes.low.filter(p=>p[0]+so<start(k)||p[0]+so>start(k)+B.tlen);
   A.lanes.low.push([TA-so,1],[TA-so,0]);A.lanes.low.sort((x,y)=>x[0]-y[0]);B.lanes.low.push([at,0],[at,1]);B.lanes.low.sort((x,y)=>x[0]-y[0]);B.tr.eq='custom';
-  S.play=TA-8;fitView();changed();toast('Drops lined up at bar '+(+TA.toFixed(2))+'. Both play at full, and the basslines swap right on the drop. Press play to hear it.')}
-$('#dropBtn').onclick=lineUpDrops;
+  S.play=TA-8;fitView();changed();dropPickUI(k);toast('Drops lined up at bar '+(+TA.toFixed(2))+'. Wrong drop? Pick another one below. Both play at full and the basslines swap on the drop.')}
+$('#dropBtn').onclick=()=>lineUpDrops();
 $('#triBtn').onclick=()=>{const ix=selIdx();if(ix.length===3)openTrans(ix[1]);else openTrans(ix[1],true)};
+$('#trReset').onclick=()=>{const w=trWin();if(!w)return;S.play=w[0]-4;if(live){stop(true);S.play=w[0]-4;play()}else{draw();drawOv()}};
 $('#lenDn').onclick=()=>stepLen(-1);$('#lenUp').onclick=()=>stepLen(1);
 function stepLen(dir){const k=curIn();if(k==null)return;const B=S.songs[k];const nv=dir>0?(LADDER.find(v=>v>B.tlen)??B.tlen):([...LADDER].reverse().find(v=>v<B.tlen)??B.tlen);
   if(nv===B.tlen)return;snap();boxEdit(k,b=>{b.tlen=nv});fitView();changed()}
-$('#presets').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const k=curIn();if(k==null)return;const id=b.dataset.p;if(id==='custom')return toast('Custom is set automatically when you change a row or fine-tune points.');
+$('#presets').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const k=curIn();if(k==null)return;const id=b.dataset.p;if(id==='custom'){const B=S.songs[k];if(presetOf(B.tr)==='custom')return toast('This is your custom transition.');if(!B.customSave)return toast('No custom transition yet. Change a row or fine-tune points and it is kept here.');snap();const d=JSON.parse(JSON.stringify(B.customSave));trApply(k,d);if(d.tr)B.tr=Object.assign({},d.tr);fitView();changed();return toast('Your custom transition is back.')}
   snap();setPreset(k,id);changed();toast((id==='auto'?'Auto picked '+PRESETS.find(p=>p[0]===presetOf(S.songs[k].tr))?.[1]:PRESETS.find(p=>p[0]===id)[1])+'. Press play to hear it.')};
 $('#trRows').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=curIn();if(k==null)return;
   if(b.dataset.row){S.openRow=S.openRow===b.dataset.row?null:b.dataset.row;renderTr();return}
@@ -629,6 +641,8 @@ function drawLayer(){
       c.restore();
     });
   }
+  if(S.fine){const seen=new Map();ix.forEach((k,r)=>{const o=st[k];for(const q of KEYS)for(const pt of S.songs[k].lanes[q]){const key=(pt[0]+o).toFixed(4);if(!seen.has(key))seen.set(key,new Set());seen.get(key).add(r)}});
+    c.strokeStyle='rgba(255,255,255,0.45)';c.lineWidth=1;c.setLineDash([4,5]);for(const[key,rs]of seen){if(rs.size<2)continue;const x=xOf(+key);if(x<0||x>W)continue;c.beginPath();c.moveTo(x,RU);c.lineTo(x,H);c.stroke()}c.setLineDash([])}
   ix.forEach((k,r)=>{const{y0,h}=rowG(r);const s=S.songs[k];c.font='700 12px Inter';const t=(k+1)+'. '+s.name.slice(0,40)+(!audible(k)?' · muted':s.solo?' · solo':'');const tw=c.measureText(t).width;c.fillStyle='rgba(12,14,19,.7)';c.fillRect(6,y0+h-24,tw+8,18);c.fillStyle=COLS[k%3];c.fillText(t,10,y0+h-10)});
   c.fillStyle='#151922';c.fillRect(0,0,W,RU-1);
   for(let b=Math.floor(S.va/bstep)*bstep;b<=S.vb;b+=bstep){const x=xOf(b);if(b%4===0||ppb>40){c.fillStyle=b%16===0?'#e9edf4':'#8c95a8';c.font=(b%16===0?'600 ':'')+'11px Inter';c.fillText(String(b),x+3,17)}}
@@ -640,6 +654,7 @@ function draw(){
   cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(layer,0,0);
   cx.setTransform(dpr,0,0,dpr,0,0);const p=livePos(),x=xOf(p);
   cx.fillStyle='#2fe08a';cx.fillRect(x-1,0,2,H);cx.beginPath();cx.moveTo(x-6,0);cx.lineTo(x+6,0);cx.lineTo(x,8);cx.fill();
+  if(guide!=null){const gx=xOf(guide);cx.strokeStyle='#ffffff';cx.lineWidth=1.5;cx.setLineDash([6,5]);cx.beginPath();cx.moveTo(gx,RU);cx.lineTo(gx,H);cx.stroke();cx.setLineDash([]);cx.fillStyle='#fff';cx.font='700 11px Inter';cx.fillText('lined up · bar '+(+guide.toFixed(2)),gx+5,RU+14)}
   posText(p);drawMini();
   const w=trWin(),bp=$('#trPlay');if(w&&!S.fine){const cxp=(xOf(w[0])+xOf(w[1]))/2;bp.hidden=cxp<24||cxp>W-24;bp.style.left=(cxp-26)+'px';bp.style.top=((RU+H)/2-26)+'px';bp.textContent=live?'■':'▶';bp.setAttribute('aria-label',live?'Stop':'Play the transition on a loop')}else bp.hidden=true;
 }
@@ -664,6 +679,8 @@ mini.addEventListener('pointerdown',e=>{mini.setPointerCapture(e.pointerId);mini
 mini.addEventListener('pointermove',e=>{if(mini.hasPointerCapture(e.pointerId))miniGo(e)});
 
 // ---------- editing ----------
+let guide=null;
+function alignAt(xpx,exceptK){const ix=selIdx();let best=null,bd=8;ix.forEach(kk=>{if(kk===exceptK)return;const o=start(kk),s2=S.songs[kk];for(const q of KEYS)for(const p of s2.lanes[q]){const d=Math.abs(xOf(p[0]+o)-xpx);if(d<bd){bd=d;best=p[0]+o}}});return best}
 let selPt=null,selRow=0,drag=null,ptrs=new Map(),lastTap={t:0,pt:null};
 const snapv=()=>+$('#snap').value;const sn=t=>Math.round(t/snapv())*snapv();
 let hardCut=false;
@@ -688,7 +705,9 @@ function slide(dr,d){
   if(r<=p){const kk=ix[r+1];moveEntry(kk,dr.e[r+1]-d);if(!S.fine)fitView();$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
   if(r>p+1){const kk=ix[r];moveEntry(kk,dr.e[r]+d);$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
   const s=S.songs[dr.k];const want=Math.max(dr.in0-(songBars(dr.k)-4),Math.min(d,dr.in0+64)),cur=dr.in0-s.inBar,diff=want-cur;if(!diff)return;
-  s.inBar-=diff;if(S.follow){for(const q of KEYS)s.lanes[q].forEach(pt=>{pt[0]+=diff});s.loops.forEach(l=>{l.at+=diff})}
+  s.inBar-=diff;if(S.follow){for(const q of KEYS)s.lanes[q].forEach(pt=>{pt[0]+=diff});s.loops.forEach(l=>{l.at+=diff});
+    guide=null;const o=start(dr.k);let fix=null,at=null;for(const q of KEYS){for(const pt of s.lanes[q]){const al=alignAt(xOf(pt[0]+o),dr.k);if(al!=null){fix=al-(pt[0]+o);at=al;break}}if(fix!=null)break}
+    if(fix){s.inBar-=fix;for(const q of KEYS)s.lanes[q].forEach(pt=>{pt[0]+=fix});s.loops.forEach(l=>{l.at+=fix})}guide=at}
   $('#sel').textContent=s.inBar<0?s.name+' starts '+(+(-s.inBar).toFixed(2))+' bars into the frame':s.name+' plays from its bar '+(+s.inBar.toFixed(2))+' at the start of the frame'+(S.follow?' (points follow)':'');
 }
 cv.addEventListener('pointerdown',e=>{
@@ -724,7 +743,7 @@ cv.addEventListener('pointermove',e=>{
   if(drag.box){const d=Math.round((tOf(x)-drag.t0)/q)*q,B=S.songs[drag.k];if(!drag.move&&Math.abs(x-drag.x0)>6){drag.move=true;snap()}
     if(drag.move){const ne=Math.max(0,drag.e0+d);if(ne!==B.entry)boxEdit(drag.k,b=>{b.entry=ne});dirty=true;draw();$('#sel').textContent='The transition now starts at bar '+(+start(drag.k).toFixed(2))+' of the mix'}return}
   if(drag.h){const{h,k}=drag,o=start(k);
-    if(h.kind!=='end'){const nx=snapT(tOf(x),e)-o;h.pts.forEach(p=>p[0]=nx)}
+    if(h.kind!=='end'){let ab=snapT(tOf(x),e);const al=e.altKey?null:alignAt(x,k);guide=al;if(al!=null)ab=al;const nx=ab-o;h.pts.forEach(p=>p[0]=nx)}
     if(h.kind!=='step')h.pt[1]=vsnap(vOf(drag.r,y),e.altKey);
     drag.moved=true;sortL(k);showSel();dirty=true;draw();return}
   if(drag.tap){const dx=x-drag.x0;
@@ -734,7 +753,7 @@ cv.addEventListener('pointermove',e=>{
 const up=e=>{
   ptrs.delete(e.pointerId);if(!drag)return;
   if(drag.pinch){if(ptrs.size===0)drag=null;return}
-  const dr=drag;drag=null;
+  const dr=drag;drag=null;if(guide!=null){guide=null;dirty=true;draw()}
   if(dr.h){if(dr.moved){markCustom(S.lane);changed()}else hist.pop();return}
   if(dr.edge){if(dr.moved){fitView();changed()}else hist.pop();return}
   if(dr.ruler){if(!dr.pan){const[x]=local(e);seekTo(snapT(tOf(x),e))}return}
@@ -836,9 +855,10 @@ function boxEdit(k,fn,noMove){
     for(const id of TRK.filter(i=>B.tr[i]==='custom')){for(const q of ROW[id].lanes){A.lanes[q].forEach(p=>{if(inW(p[0]+so))p[0]+=d});A.lanes[q].sort((x,y)=>x[0]-y[0])}if(id==='loop')A.loops.forEach(l=>{if(inW(l.at+so))l.at+=d})}}
   genRows(k,ids);B.vcur=-1;
 }
-function setRow(k,id,v){clearRows(k,[id]);S.songs[k].tr[id]=v;genRows(k,[id]);S.songs[k].vcur=-1}
+function keepCustom(k){const B=S.songs[k];if(TRK.some(i=>B.tr[i]==='custom'))B.customSave=JSON.parse(JSON.stringify(trData(k)))}
+function setRow(k,id,v){keepCustom(k);clearRows(k,[id]);S.songs[k].tr[id]=v;genRows(k,[id]);S.songs[k].vcur=-1}
 function autoTr(k){const a=recOf(k-1)?.key?.camelot,b=recOf(k)?.key?.camelot;return a&&b&&!keyOk(a,b)?'echo':'bass'}
-function setPreset(k,id){if(id==='auto')id=autoTr(k);const p=PRESETS.find(x=>x[0]===id);if(!p)return;clearRows(k,TRK);S.songs[k].tr=Object.assign({},p[2]);genRows(k,TRK);S.songs[k].vcur=-1}
+function setPreset(k,id){keepCustom(k);if(id==='auto')id=autoTr(k);const p=PRESETS.find(x=>x[0]===id);if(!p)return;clearRows(k,TRK);S.songs[k].tr=Object.assign({},p[2]);genRows(k,TRK);S.songs[k].vcur=-1}
 function markCustom(q){if(!S.fine)return;const k=curIn();if(k==null)return;const B=S.songs[k];const id=q==='loops'?'loop':ROWS.find(R=>R.lanes.includes(q))?.id;if(id&&B.tr[id]!=='custom'){B.tr[id]='custom'}}
 
 // ---------- mix settings ----------
