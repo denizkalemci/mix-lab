@@ -655,7 +655,7 @@ function stepLen(dir){const k=curIn();if(k==null)return;const B=S.songs[k];const
 async function saveBlob(blob,name){try{if(!dl)throw{code:'unavailable'};await dl.save({filename:name,data:blob});toast('Saved '+name+'.')}catch(e){if(e&&e.code==='declined')return;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}}
 async function backup(withSongs){
   await flushMix();const mixes=[];for(const m of MIXES){const str=await dbGet('kv','mix:'+m.id);if(str)mixes.push({id:m.id,name:m.name,data:str})}
-  const used=new Set();mixes.forEach(m=>{try{JSON.parse(m.data).songs.forEach(s=>used.add(s.songId))}catch(e){}});
+  const used=new Set();mixes.forEach(m=>{try{const d=JSON.parse(m.data);d.songs.forEach(s=>used.add(s.songId));(d.vox||[]).forEach(v=>used.add(v.songId))}catch(e){}});
   const recs=[...LIB.values()].filter(r=>!r.demo&&(withSongs?true:used.has(r.id)));const files=[];let off=0;
   if(withSongs)for(const r of recs){const f=await fileOf(r.id);if(!f)continue;files.push({id:r.id,type:f.type||'audio/mpeg',name:f.name||r.name,off,len:f.size,f});off+=f.size}
   const head=JSON.stringify({app:'mixlab',v:1,t:Date.now(),cur:S.mixId,mixes,mypresets:MYP,songs:recs,files:files.map(({f,...x})=>x)});
@@ -674,7 +674,7 @@ async function restoreBackup(file){
       if(local){idMap[r.id]=local.id;if(r.key&&r.key.manual&&!(local.key&&local.key.manual)){local.key=r.key;await dbPut('songs',local)}continue}
       if(fx){const f=new File([file.slice(base+fx.off,base+fx.off+fx.len)],fx.name,{type:fx.type});const rec=Object.assign({},r);LIB.set(r.id,rec);FILES.set(r.id,f);await dbPut('files',f,r.id);await dbPut('songs',rec);idMap[r.id]=r.id;addedSongs++}
       else missing++}
-    let n=0;for(const mx of j.mixes||[]){let d=JSON.parse(mx.data);d.songs.forEach(s=>{if(idMap[s.songId])s.songId=idMap[s.songId]});
+    let n=0;for(const mx of j.mixes||[]){let d=JSON.parse(mx.data);d.songs.forEach(s=>{if(idMap[s.songId])s.songId=idMap[s.songId]});(d.vox||[]).forEach(v=>{if(idMap[v.songId])v.songId=idMap[v.songId]});
       const exists=MIXES.some(x=>x.id===mx.id);if(exists){d.mixId=uid();d.mixName=(d.mixName||mx.name)+' (from backup)'}
       await dbPut('kv',JSON.stringify(d),'mix:'+d.mixId);MIXES.push({id:d.mixId,name:d.mixName||mx.name,t:Date.now(),n:d.songs.length});n++}
     await dbPut('kv',MIXES,'mixes');
