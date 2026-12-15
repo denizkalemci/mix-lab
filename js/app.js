@@ -504,7 +504,7 @@ function bestOrder(recs){const n=recs.length;if(n<3)return recs.map((_,i)=>i);co
       const t=tot(o);if(t<bc){bc=t;best=o}}
   return best}
 // where a song's sound really ends (in its bars), ignoring a quiet fade or silent tail
-function audEnd(k){const r=recOf(k),s=S.songs[k];if(!r||!r.pf)return songBars(k);const f=r.pf,x=[...f].sort((u,v)=>u-v),thr=0.08*(x[Math.floor(0.9*(x.length-1))]||0);
+function audEnd(k){const r=recOf(k),s=S.songs[k];if(!r||!r.pf)return songBars(k);const f=r.pf,x=[...f].sort((u,v)=>u-v),thr=0.02*(x[Math.floor(0.9*(x.length-1))]||0);
   let i=f.length-1;while(i>0&&f[i]<thr)i--;return Math.max(0,(i/100-s.offset)/sBar(k))}
 function autoPair(k){const A=S.songs[k-1],B=S.songs[k],ra=dropRuns(k-1),rb=dropRuns(k),pl=Math.min(songEnd(k-1)-start(k-1),audEnd(k-1)-A.inBar);
   // the next song starts as the outgoing song's last drop ends, and its intro runs until its own first drop
@@ -990,7 +990,7 @@ async function renderRange(from,to,onChunk,prog){
 // where the mix really goes quiet: each song ends at the earliest of its trim end, its audible end and the point its volume line drops to zero for good
 function soundEnd(){let m=0;S.songs.forEach((s,k)=>{const g=segs(k);if(!g.length)return;let e=g[g.length-1].t1;const o=start(k);
   const v=s.lanes.vol;if(v.length&&v[v.length-1][1]<0.01){let i=v.length-1;while(i>0&&v[i-1][1]<0.01)i--;e=Math.min(e,o+v[i][0])}
-  if(!s.loops.length)e=Math.min(e,o+audEnd(k)-s.inBar);m=Math.max(m,e)});return m||mixEnd()}
+  if(!s.loops.length)e=Math.min(e,o+audEnd(k)-s.inBar+1);m=Math.max(m,e)});return m||mixEnd()}
 async function exportMix(full){
   if(!S.songs.length)return toast('Add songs to the mix first.');
   if(!window.lamejs)return toast('The MP3 encoder has not loaded yet. Check your connection and try again.');
