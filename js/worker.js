@@ -11,6 +11,8 @@ self.onmessage = (e) => {
       const loud = lufs(L, R, m.sr);
       self.postMessage({ type: 'analyzed', id: m.id, result: { ...grid, key, lufs: loud.lufs, peak: loud.peak } },
         [grid.peaks.f.buffer, grid.peaks.l.buffer]);
+    } else if (m.type === 'key') {
+      self.postMessage({ type: 'keyed', id: m.id, result: detectKey(m.ds, m.dsr) });
     } else if (m.type === 'stretch') {
       const out = wsola(m.ch, m.ratio, (p) => self.postMessage({ type: 'progress', id: m.id, p }));
       self.postMessage({ type: 'stretched', id: m.id, ch: out }, out.map((a) => a.buffer));
@@ -75,6 +77,7 @@ function fft(re, im) {
 }
 const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const KEY_VER = 1;
 const NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 function camelot(pc, minor) { const rel = minor ? (pc + 3) % 12 : pc; return ((rel * 7 + 7) % 12 + 1) + (minor ? 'A' : 'B'); }
 function detectKey(x, sr) {
@@ -98,7 +101,8 @@ function detectKey(x, sr) {
   }
   scores.sort((a, b) => b.s - a.s);
   const b = scores[0];
-  return { camelot: camelot(b.pc, b.minor), name: NAMES[b.pc] + (b.minor ? ' minor' : ' major'), conf: Math.max(0, Math.min(1, (b.s - scores[1].s) / 0.12)) };
+  return { camelot: camelot(b.pc, b.minor), name: NAMES[b.pc] + (b.minor ? ' minor' : ' major'), conf: Math.max(0, Math.min(1, (b.s - scores[1].s) / 0.12)), v: KEY_VER,
+    alt: scores.slice(1, 3).map((x) => camelot(x.pc, x.minor)) };
 }
 
 // ---------- Loudness (ITU BS.1770 integrated LUFS) ----------

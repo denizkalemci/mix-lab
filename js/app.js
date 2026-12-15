@@ -193,13 +193,17 @@ let iosEl=null;function unlockIOS(){if(iosEl||!/iP(hone|ad|od)|Macintosh/.test(n
   iosEl=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));iosEl.loop=true;iosEl.setAttribute('playsinline','');iosEl.play().catch(()=>{})}catch(e){}}
 const audible=k=>{const so=S.songs.some(s=>s.solo);const s=S.songs[k];return so?!!s.solo:!s.mute};
 function loopWin(){if(S.view!=='trans'||!S.loop)return null;const w=trWin();return w?[w[0]-4,w[1]+4]:null}
+// pTok cancels a start that is still loading; LIVEG holds every live graph so Stop can always silence all of them
+let pTok=0,loading=false;const LIVEG=new Set();
 async function play(){
   if(live)return stop();
+  if(loading){stop();return}
   if(!S.songs.length)return toast('Add songs to the mix first, or try the demo mix.');
-  const c=ctx();c.resume();const from=S.play;const lw=loopWin();
+  const c=ctx();c.resume();const from=S.play;const lw=loopWin();const tok=++pTok;
   const need=S.songs.map((s,k)=>k).filter(k=>overl(k,from,from+8));
-  if(need.some(k=>!playable(k))){$('#play').textContent='Loading…';await Promise.all(need.map(prep));}
-  const g=graph(c,false),t0=c.currentTime+0.1,to=lw?lw[1]:from+100000;
+  if(need.some(k=>!playable(k))){loading=true;$('#play').textContent='Loading…';await Promise.all(need.map(prep));loading=false;if(tok!==pTok)return}
+  if(live)stop(true);
+  const g=graph(c,false),t0=c.currentTime+0.1,to=lw?lw[1]:from+100000;LIVEG.add(g);
   live={g,t0,from,to,lw};
   tickSched();live.timer=setInterval(tickSched,150);
   $('#play').textContent='■ Stop';tick();
@@ -212,7 +216,10 @@ function tickSched(){
   else if(tour&&pos>=tour.list[tour.i][1]){tour.i++;if(tour.i>=tour.list.length){stop();toast('That was every transition.')}else{stop(true);S.play=tour.list[tour.i][0];toast('Transition '+(tour.i+1)+' of '+tour.list.length);play()}}
 }
 let tour=null;
-function stop(keep){if(!keep&&tour){tour=null;$('#playAll').textContent='▶ Play all transitions';$('#tourPrev').hidden=$('#tourNext').hidden=true}if(!live)return;clearInterval(live.timer);live.g.srcs.forEach(s=>{try{s.stop()}catch(e){}});const m=live.g.master;setTimeout(()=>m.disconnect(),60);if(!keep)S.play=livePos();live=null;$('#play').textContent='▶ Play';draw();drawOv()}
+function killG(g){g.srcs.forEach(s=>{try{s.stop()}catch(e){}});g.srcs.length=0;const m=g.master;setTimeout(()=>{try{m.disconnect()}catch(e){}},60);LIVEG.delete(g)}
+function stop(keep){pTok++;if(loading){loading=false;$('#play').textContent='▶ Play'}
+  if(!keep&&tour){tour=null;$('#playAll').textContent='▶ Play all transitions';$('#tourPrev').hidden=$('#tourNext').hidden=true}
+  if(!live){LIVEG.forEach(killG);return}clearInterval(live.timer);if(!keep)S.play=livePos();const g=live.g;live=null;killG(g);LIVEG.forEach(killG);$('#play').textContent='▶ Play';draw();drawOv()}
 const livePos=()=>live?live.from+Math.max(0,actx.currentTime-live.t0)/spb():S.play;
 function restart(){if(!live)return;const p=livePos();stop(true);S.play=p;play()}
 function tick(){if(!live)return;const p=livePos();
@@ -226,7 +233,7 @@ function posText(p){$('#pos').textContent=fmtT(p*spb())+' · bar '+(Math.round(p
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
-try{WK=new Worker('js/worker.js?v=6');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
+try{WK=new Worker('js/worker.js?v=7');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
 const work=(msg,tr,prog)=>new Promise((res,rej)=>{if(!WK)return rej(new Error('Analysis is not available in this browser'));const id=++wid;wcb.set(id,{res,rej,prog});WK.postMessage({...msg,id},tr||[])});
 async function analyzeBuf(b){
   const L=b.getChannelData(0).slice(),R=(b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)).slice();
@@ -285,17 +292,24 @@ async function loadLib(){
 }
 function camNum(k){return k&&+String(k).slice(0,-1)}
 function keyOk(a,b){if(!a||!b)return false;const na=camNum(a),nb=camNum(b),la=a.slice(-1),lb=b.slice(-1);if(na===nb)return true;return la===lb&&((na-nb+12)%12===1||(nb-na+12)%12===1)}
+// keys can be corrected by hand (tap the key in Your songs); the fix is saved with the song
+const KNAMES=['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const KEYLIST=(()=>{const o=[];for(let pc=0;pc<12;pc++)for(const mi of[true,false]){const rel=mi?(pc+3)%12:pc;o.push([((rel*7+7)%12+1)+(mi?'A':'B'),KNAMES[pc]+(mi?' minor':' major')])}return o.sort((a,b)=>parseInt(a[0])-parseInt(b[0])||a[0].slice(-1).localeCompare(b[0].slice(-1)))})();
+let KEYED=null;
 function renderLib(){
   const q=$('#lq').value.trim().toLowerCase(),last=S.songs.length?LIB.get(S.songs[S.songs.length-1].songId)?.key?.camelot:null;
   const rows=[...LIB.values()].filter(r=>!r.demo&&(!q||r.name.toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
   $('#lib').innerHTML=rows.map(r=>{
     const ok=r.status==='ready',inMix=S.songs.some(s=>s.songId===r.id);
-    const meta=ok?`${r.bpm} BPM · <span class="key ${last&&keyOk(last,r.key.camelot)?'ok':''}" title="${esc(r.key.name)}">${esc(r.key.camelot)}</span> · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
+    const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last&&keyOk(last,r.key.camelot)?'ok':''}" data-kfix="${r.id}" title="${esc(r.key.name)}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}, tap to correct">${esc(r.key.camelot)}${r.key.manual?' ✎':''}</button>`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
     return `<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${meta}</div></div><button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>+ Mix</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
 }
 $('#lq').oninput=renderLib;
+$('#lib').addEventListener('change',async e=>{const id=e.target.dataset.kset;if(!id)return;const r=LIB.get(id),c=e.target.value,n=KEYLIST.find(x=>x[0]===c);if(!r||!n)return;
+  r.key=Object.assign({},r.key,{camelot:c,name:n[1],manual:true,auto:r.key.auto||r.key.camelot});KEYED=null;await dbPut('songs',r);renderLib();renderAll();toast('Key set to '+c+' ('+n[1]+'). Auto mix and the key badges use it now.')});
 $('#lib').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.kfix){KEYED=b.dataset.kfix;renderLib();$('#lib .keysel')?.focus();return}
   if(b.dataset.add){addToMix(b.dataset.add);toast('Added to the end of your mix.')}
   if(b.dataset.del){const id=b.dataset.del;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sure?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},3000);return}
     snap();LIB.delete(id);FILES.delete(id);DEC.delete(id);await dbDel('songs',id);await dbDel('files',id);S.songs=S.songs.filter(s=>s.songId!==id);fixSel();renderLib();renderAll();changed()}
@@ -487,20 +501,26 @@ function bestOrder(recs){const n=recs.length;if(n<3)return recs.map((_,i)=>i);co
   else for(let s0=0;s0<n;s0++){const o=[s0],used=new Set(o);while(o.length<n){let bj=-1,bv=1e9;for(let j=0;j<n;j++)if(!used.has(j)&&C[o[o.length-1]][j]<bv){bv=C[o[o.length-1]][j];bj=j}o.push(bj);used.add(bj)}
       const t=tot(o);if(t<bc){bc=t;best=o}}
   return best}
-function autoPair(k){const A=S.songs[k-1],B=S.songs[k],ra=dropRuns(k-1),rb=dropRuns(k),pl=songEnd(k-1)-start(k-1);
+// where a song's sound really ends (in its bars), ignoring a quiet fade or silent tail
+function audEnd(k){const r=recOf(k),s=S.songs[k];if(!r||!r.pf)return songBars(k);const f=r.pf,x=[...f].sort((u,v)=>u-v),thr=0.08*(x[Math.floor(0.9*(x.length-1))]||0);
+  let i=f.length-1;while(i>0&&f[i]<thr)i--;return Math.max(0,(i/100-s.offset)/sBar(k))}
+function autoPair(k){const A=S.songs[k-1],B=S.songs[k],ra=dropRuns(k-1),rb=dropRuns(k),pl=Math.min(songEnd(k-1)-start(k-1),audEnd(k-1)-A.inBar);
   // the next song starts as the outgoing song's last drop ends, and its intro runs until its own first drop
   const dB=rb.length?rb[0][0]:16,L=LADDER.find(v=>v>=Math.min(32,Math.max(8,dB)))||16;
   let e=ra.length?ra[ra.length-1][1]-A.inBar:pl-32;e=Math.max(8,Math.floor(Math.min(e,pl-L)/4)*4);
   B.inBar=0;B.entry=e;B.tlen=L;B.split=false;B.customSave=B.dropSave=B.dpick=null;B.vers=[];B.vcur=-1;B.lmode=null;
   B.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'auto')}
+// double-drop style: line up the outgoing song's last big drop with the next song's first (keys must match)
+function autoDouble(k){if(!keyOk(recOf(k-1)?.key?.camelot,recOf(k)?.key?.camelot))return false;const n=mainDrops(k-1).length;
+  for(let ia=n-1;ia>=0;ia--){const B=S.songs[k],keep=JSON.stringify(B);if(lineUpDrops(ia,null,k,true)===true){B.dpick.on=false;return true}Object.assign(B,JSON.parse(keep))}return false}
 function autoMix(reord){if(S.songs.length<2)return toast('Add at least two songs first.');
   if(S.songs.some(s=>s.split))return toast('Auto mix skips mixes with split songs. Remove the split parts first.');
   if(S.songs.some((s,k)=>!recOf(k)))return toast('Wait until every song has finished analysing.');
   snap();memoAll();for(let k=1;k<S.songs.length;k++)if(S.songs[k].tlen>0)clearRows(k,TRK);
   if(reord){const ord=bestOrder(S.songs.map((_,k)=>recOf(k)));S.songs=ord.map(i=>S.songs[i])}
-  S.songs[0].entry=0;S.songs[0].inBar=S.songs[0].inBar||0;for(let k=1;k<S.songs.length;k++)autoPair(k);
+  S.songs[0].entry=0;S.songs[0].inBar=S.songs[0].inBar||0;const dbl=$('#autoStyle').value==='double';let nd=0;for(let k=1;k<S.songs.length;k++){autoPair(k);if(dbl&&autoDouble(k))nd++}
   let clash=0;for(let k=1;k<S.songs.length;k++)if(!keyOk(recOf(k-1)?.key?.camelot,recOf(k)?.key?.camelot))clash++;
-  fixSel();renderAll();changed();toast((reord?'Songs sorted and ':'')+(S.songs.length-1)+' transitions set up'+(clash?' · '+clash+' key clash'+(clash>1?'es':'')+' (echo out used)':' · all keys match')+'. Undo brings back your old mix.')}
+  fixSel();renderAll();changed();toast((reord?'Songs sorted and ':'')+(S.songs.length-1)+' transitions set up'+(dbl?' · '+nd+' double drop'+(nd===1?'':'s'):'')+(clash?' · '+clash+' key clash'+(clash>1?'es':'')+' (echo out used)':' · all keys match')+'. Undo brings back your old mix.')}
 $('#autoMix').onclick=()=>autoMix($('#autoMode').value==='all');
 function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)})}
 $('#mixlist').addEventListener('click',e=>{
@@ -541,7 +561,7 @@ function renderTr(){
   if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();showSel()}
   $('#ldeck').innerHTML=ix.map(kk=>`<option value="${kk}">${esc(S.songs[kk].name)}</option>`).join('');
   $('#trPrev').disabled=ix[1]<=1;$('#trNext').disabled=last>=S.songs.length-1;
-  dropPickUI(k);rowsPanel();versUI();loopUI();sizeCv();dirty=true;draw();
+  dropPickUI(k);rowsPanel();versUI();loopUI();szUI();sizeCv();dirty=true;draw();
 }
 function sizeCv(){const n=selIdx().length,ph=innerWidth<700;const h=S.fine?Math.min(innerHeight*0.62,n*(ph?150:170)+RU):n*(ph?112:140)+RU;if(Math.abs(cv.clientHeight-h)>1)cv.style.height=h+'px'}
 $('#pairs').onclick=e=>{const b=e.target.closest('[data-pair]');if(!b)return;S.pair=+b.dataset.pair;fitView();renderTr()};
@@ -554,18 +574,18 @@ function dropPickUI(k){const o=k-1,A=S.songs[o],da=mainDrops(o),db=mainDrops(k),
   $('#dpB').innerHTML=db.map((b,i)=>`<option value="${i}" ${P.ib===i?'selected':''}>Drop ${i+1} · its bar ${b+1}</option>`).join('');
   $('#dpAn').textContent=A.name;$('#dpBn').textContent=S.songs[k].name;$('#dropPick').hidden=!P.on}
 $('#dpA').onchange=$('#dpB').onchange=()=>{const k=curIn();if(k==null)return;lineUpDrops(+$('#dpA').value,+$('#dpB').value)};
-function lineUpDrops(ia,ib){
-  const k=curIn();if(k==null)return;const o=k-1,A=S.songs[o],B=S.songs[k];
+function lineUpDrops(ia,ib,kk,q){
+  const k=kk??curIn();if(k==null)return;const o=k-1,A=S.songs[o],B=S.songs[k];
   const daB=mainDrops(o),dbB=mainDrops(k),da=daB.map(b=>start(o)+(b-A.inBar)),db=dbB;
-  if(!da.length||!db.length)return toast('Could not find a drop in '+(!da.length?A.name:B.name)+'. Tap its coloured strip to mark the drop, then try again.');
+  if(!da.length||!db.length)return q?false:toast('Could not find a drop in '+(!da.length?A.name:B.name)+'. Tap its coloured strip to mark the drop, then try again.');
   const cur=start(k);if(ia==null){ia=da.findIndex(t=>t>=cur&&t>start(o));if(ia<0)ia=da.length-1}if(ib==null)ib=db.findIndex(b=>b>=2);if(ib<0)ib=0;
   const TA=da[ia],dB=db[ib],lead=Math.min(16,dB);
-  if(TA-lead<start(o))return toast('The drop of '+A.name+' is too early to line up with.');
-  if(B.lmode!=='drops')keepCustom(k);snap();B.dpick={ia,ib,on:true};boxEdit(k,b=>{b.entry=TA-lead-start(o);b.tlen=Math.max(lead+16,b.tlen)});B.inBar=dB-lead;
+  if(TA-lead<start(o))return q?false:toast('The drop of '+A.name+' is too early to line up with.');
+  if(B.lmode!=='drops')keepCustom(k);if(!q)snap();B.dpick={ia,ib,on:true};boxEdit(k,b=>{b.entry=TA-lead-start(o);b.tlen=Math.max(lead+16,b.tlen)});B.inBar=dB-lead;
   clearRows(k,TRK);B.tr={vol:'double',eq:'none',filt:'none',fx:'none',loop:'none'};genRows(k,TRK);
   const at=TA-start(k);B.lanes.low=B.lanes.low.filter(p=>p[0]<0||p[0]>B.tlen);const so=start(o);A.lanes.low=A.lanes.low.filter(p=>p[0]+so<start(k)||p[0]+so>start(k)+B.tlen);
   A.lanes.low.push([TA-so,1],[TA-so,0]);A.lanes.low.sort((x,y)=>x[0]-y[0]);B.lanes.low.push([at,0],[at,1]);B.lanes.low.sort((x,y)=>x[0]-y[0]);B.tr.eq='custom';B.lmode='drops';B.dropSave=JSON.parse(JSON.stringify(trData(k)));
-  S.play=TA-8;fitView();changed();dropPickUI(k);toast('Drops lined up at bar '+(+TA.toFixed(2))+'. Wrong drop? Pick another one below. Both play at full and the basslines swap on the drop.')}
+  if(q)return true;S.play=TA-8;fitView();changed();dropPickUI(k);toast('Drops lined up at bar '+(+TA.toFixed(2))+'. Wrong drop? Pick another one below. Both play at full and the basslines swap on the drop.')}
 $('#dropBtn').onclick=()=>lineUpDrops();
 $('#triBtn').onclick=()=>{const ix=selIdx();if(ix.length===3)openTrans(ix[1]);else openTrans(ix[1],true)};
 $('#trReset').onclick=()=>{const w=trWin();if(!w)return;S.play=w[0]-4;if(live){stop(true);S.play=w[0]-4;play()}else{draw();drawOv()}};
@@ -590,7 +610,7 @@ function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
-function openTrans(k,triple){
+function openTrans(k,triple){S.sz=null;
   const ids=S.songs.map(s=>s.uid);if(triple&&!ids[k+1])triple=false;S.sel=triple?[ids[k-1],ids[k],ids[k+1]]:[ids[k-1],ids[k]];S.pair=0;S.fine=false;
   setView('trans');fitView();S.play=start(k)-4;dirty=true;draw();window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -721,7 +741,16 @@ function draw(){
 }
 function fitView(){const w=trWin();if(!w)return;const ix=selIdx();
   if(ix.length>2&&S.fine){const a=start(ix[1])-6,b=start(ix[2])+S.songs[ix[2]].tlen+6;S.va=a;S.vb=Math.max(a+8,b)}
-  else{const L=Math.max(4,w[1]-w[0]),pad=Math.max(6,L*0.45);S.va=w[0]-pad;S.vb=w[1]+pad}dirty=true}
+  else{const[a,b]=baseWin(w);S.va=a;S.vb=b;if(!S.fine&&S.sz&&S.sz.z>1){const bw=b-a,nw=bw/S.sz.z;S.va=a+S.sz.f*(bw-nw);S.vb=S.va+nw}}dirty=true}
+function baseWin(w){const L=Math.max(4,w[1]-w[0]),pad=Math.max(6,L*0.45);return[w[0]-pad,w[1]+pad]}
+// simple mode zoom: the view may zoom into the static frame's area (up to 16x) but never past it; S.sz remembers zoom + position
+function clampSz(){const w=trWin();if(!w)return;const[a,b]=baseWin(w),bw=b-a;let nw=Math.max(bw/16,Math.min(bw,S.vb-S.va)),va=Math.max(a,Math.min(b-nw,S.va));
+  S.va=va;S.vb=va+nw;S.sz=nw>=bw-1e-6?null:{z:bw/nw,f:(va-a)/(bw-nw)};szUI();dirty=true;draw()}
+function szUI(){const z=S.sz?S.sz.z:1;$('#szTxt').textContent=z>1.05?'Zoom '+(z<10?z.toFixed(1):Math.round(z))+'×':'Zoom';$('#szFit').hidden=!(z>1.05)}
+function zoomSimple(f,c){zoom(f,c);clampSz()}
+$('#szi').onclick=()=>{const p=live?livePos():S.play,c=p>=S.va&&p<=S.vb?p:trWin()?.[0];zoomSimple(0.5,c)};
+$('#szo').onclick=()=>zoomSimple(2);
+$('#szFit').onclick=()=>{S.sz=null;fitView();szUI();draw()};
 
 $('#toTr').onclick=()=>{const w=trWin();if(!w)return;seekTo(w[0]-4);const ww=S.vb-S.va;S.va=w[0]-6;S.vb=S.va+ww;dirty=true;draw()};
 
@@ -773,7 +802,7 @@ function slide(dr,d){
 }
 cv.addEventListener('pointerdown',e=>{
   cv.setPointerCapture(e.pointerId);const[x,y]=local(e);ptrs.set(e.pointerId,{x,y});
-  if(ptrs.size===2&&S.fine){const[a,b]=[...ptrs.values()];drag={pinch:true,d0:Math.abs(a.x-b.x)||1,va:S.va,vb:S.vb,cx:tOf((a.x+b.x)/2)};return}
+  if(ptrs.size===2&&(S.fine||!(drag&&drag.move))){const[a,b]=[...ptrs.values()];drag={pinch:true,d0:Math.abs(a.x-b.x)||1,va:S.va,vb:S.vb,cx:tOf((a.x+b.x)/2)};return}
   if(Math.abs(x-xOf(livePos()))<9&&y<RU+40){drag={head:true};return}
   if(y<RU){drag={ruler:true,x0:x,va:S.va,vb:S.vb};return}
   const r=rowAt(y),k=kOfRow(r);if(k==null)return;const t=tOf(x);
@@ -793,9 +822,9 @@ cv.addEventListener('pointerdown',e=>{
 const ix1=()=>selIdx()[1];
 cv.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)||!drag)return;const[x,y]=local(e);ptrs.set(e.pointerId,{x,y});
-  if(drag.pinch){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()];const q=drag.d0/(Math.abs(a.x-b.x)||1);const w=Math.max(2,Math.min(600,(drag.vb-drag.va)*q));const f=(drag.cx-drag.va)/(drag.vb-drag.va);S.va=drag.cx-f*w;S.vb=S.va+w;dirty=true;draw();return}
+  if(drag.pinch){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()];const q=drag.d0/(Math.abs(a.x-b.x)||1);const w=Math.max(2,Math.min(600,(drag.vb-drag.va)*q));const f=(drag.cx-drag.va)/(drag.vb-drag.va);S.va=drag.cx-f*w;S.vb=S.va+w;if(!S.fine)return clampSz();dirty=true;draw();return}
   if(drag.head){seekTo(snapT(tOf(x),e),true);return}
-  if(drag.ruler){const dx=x-drag.x0;if(S.fine&&(Math.abs(dx)>6||drag.pan)){drag.pan=true;const w=drag.vb-drag.va;S.va=drag.va-dx/W*w;S.vb=S.va+w;dirty=true;draw()}return}
+  if(drag.ruler){const dx=x-drag.x0;if((S.fine||S.sz)&&(Math.abs(dx)>6||drag.pan)){drag.pan=true;const w=drag.vb-drag.va;S.va=drag.va-dx/W*w;S.vb=S.va+w;if(!S.fine)return clampSz();dirty=true;draw()}return}
   const q=e.shiftKey?0.25:1;
   if(drag.edge){const d=Math.round((tOf(x)-drag.t0)/q)*q,B=S.songs[drag.k];
     if(drag.edge==='R'){const nl=Math.max(1,drag.l0+d);if(nl!==B.tlen)boxEdit(drag.k,b=>{b.tlen=nl})}
@@ -804,12 +833,14 @@ cv.addEventListener('pointermove',e=>{
   if(drag.box){const d=Math.round((tOf(x)-drag.t0)/q)*q,B=S.songs[drag.k];if(!drag.move&&Math.abs(x-drag.x0)>6){drag.move=true;snap()}
     if(drag.move){const ne=Math.max(0,drag.e0+d);if(ne!==B.entry)boxEdit(drag.k,b=>{b.entry=ne});dirty=true;draw();$('#sel').textContent='The transition now starts at bar '+(+start(drag.k).toFixed(2))+' of the mix'}return}
   if(drag.h){const{h,k}=drag,o=start(k);
+    // a circle that is half of a step moves up/down only, until it is pulled sideways: then it breaks free of the step
+    if(h.kind==='end'){if(drag.hx0==null)drag.hx0=x;if(Math.abs(x-drag.hx0)>10){h.kind='pt';h.pts=[h.pt]}}
     if(h.kind!=='end'){let ab=snapT(tOf(x),e);const al=e.altKey?null:alignAt(x,k);guide=al;if(al!=null)ab=al;const nx=ab-o;h.pts.forEach(p=>p[0]=nx)}
     if(h.kind!=='step')h.pt[1]=vsnap(vOf(drag.r,y),e.altKey);
     drag.moved=true;sortL(k);showSel();dirty=true;draw();return}
   if(drag.tap){const dx=x-drag.x0;
     if(!drag.move&&Math.abs(dx)>8){drag.move=true;snap()}
-    if(drag.move){const d=Math.round(((x-drag.x0)/W*(drag.vb-drag.va))/q)*q;slide(drag,d);dirty=true;draw()}}
+    if(drag.move){const bp=(drag.vb-drag.va)/W*24,qq=e.shiftKey?0.25:bp<0.4?0.25:bp<0.8?0.5:1;const d=Math.round(((x-drag.x0)/W*(drag.vb-drag.va))/qq)*qq;slide(drag,d);dirty=true;draw()}}
 });
 const up=e=>{
   ptrs.delete(e.pointerId);if(!drag)return;
@@ -829,7 +860,7 @@ const up=e=>{
     snap();addPt(dr.k,dr.r,snapT(t,e)-start(dr.k),vsnap(vOf(dr.r,y),e.altKey))}
 };
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{if(!S.fine)return;e.preventDefault();const[x]=local(e);if(e.ctrlKey||Math.abs(e.deltaY)>Math.abs(e.deltaX)){zoom(Math.exp(e.deltaY*0.002),tOf(x))}else{const w=S.vb-S.va;S.va+=e.deltaX/W*w;S.vb+=e.deltaX/W*w;dirty=true;draw()}},{passive:false});
+cv.addEventListener('wheel',e=>{if(!S.fine&&!e.ctrlKey&&!(S.sz&&Math.abs(e.deltaX)>Math.abs(e.deltaY)))return;e.preventDefault();const[x]=local(e);if(e.ctrlKey||Math.abs(e.deltaY)>Math.abs(e.deltaX)){zoom(Math.exp(e.deltaY*0.002),tOf(x))}else{const w=S.vb-S.va;S.va+=e.deltaX/W*w;S.vb+=e.deltaX/W*w;dirty=true;draw()}if(!S.fine)clampSz()},{passive:false});
 function zoom(f,c){const w=Math.max(2,Math.min(600,(S.vb-S.va)*f));c=c??(S.va+S.vb)/2;const r=(c-S.va)/(S.vb-S.va);S.va=c-r*w;S.vb=S.va+w;dirty=true;draw()}
 $('#zi').onclick=()=>zoom(0.6);$('#zo').onclick=()=>zoom(1/0.6);
 let seekT=0;
@@ -1130,6 +1161,6 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
+window.__mix={S:()=>S,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }

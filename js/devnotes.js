@@ -24,6 +24,7 @@
 .dn .dm{display:flex;gap:6px;align-items:center;font-size:12px;color:#8c95a8}
 .dn .dm span{flex:1}
 .dn .dt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.dn .dnEdit{width:100%;max-width:none;min-height:70px;resize:vertical;font:14px Inter,sans-serif;color:#e9edf4;background:#151a24;border:1px solid #303850;border-radius:8px;padding:6px 8px}
 .dn button{min-height:34px;padding:0 8px;font-size:12px}
 @media(max-width:700px){#dnPanel{left:8px;right:8px;width:auto;top:auto;bottom:66px;height:62vh}}`;
   document.head.append(css);
@@ -43,12 +44,17 @@
   $('#dnHide').checked = hideDone;
 
   function label() { const open = notes.filter((n) => !n.done).length; btn.textContent = (panel.hidden ? 'Notes' : 'Close notes') + (open ? ` (${open})` : ''); btn.setAttribute('aria-expanded', String(!panel.hidden)); }
+  let editing = null;
   function render() {
-    const list = notes.filter((n) => !(hideDone && n.done));
-    $('#dnList').innerHTML = list.length ? list.map((n) => `<div class="dn ${n.done ? 'done' : ''}" style="--dc:${COL[n.type] || '#8c95a8'}">
-<div class="dm"><span>${esc(n.type)} · ${new Date(n.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-<button data-done="${n.id}">${n.done ? 'Undo' : 'Done'}</button><button data-del="${n.id}" aria-label="Delete note">Delete</button></div>
+    const list = notes.filter((n) => !(hideDone && n.done) || n.id === editing);
+    $('#dnList').innerHTML = list.length ? list.map((n) => n.id === editing ? `<div class="dn" style="--dc:${COL[n.type] || '#8c95a8'}">
+<textarea class="dnEdit" aria-label="Edit note">${esc(n.text)}</textarea>
+<div class="dm"><select class="dnEType" aria-label="Kind of note" style="width:auto">${['Bug', 'Idea', 'Question'].map((t) => `<option ${t === n.type ? 'selected' : ''}>${t}</option>`).join('')}</select><span></span>
+<button data-save="${n.id}" class="pri">Save</button><button data-cancel="1">Cancel</button></div></div>` : `<div class="dn ${n.done ? 'done' : ''}" style="--dc:${COL[n.type] || '#8c95a8'}">
+<div class="dm"><span>${esc(n.type)} · ${new Date(n.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}${n.edited ? ' · edited' : ''}</span>
+<button data-edit="${n.id}">Edit</button><button data-done="${n.id}">${n.done ? 'Undo' : 'Done'}</button><button data-del="${n.id}" aria-label="Delete note">Delete</button></div>
 <div class="dt">${esc(n.text)}</div></div>`).join('') : '<p class="hint">No notes yet.</p>';
+    const ed = $('#dnList .dnEdit'); if (ed) { ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); }
     label();
   }
   function add() {
@@ -65,10 +71,20 @@
   $('#dnHide').onchange = (e) => { hideDone = e.target.checked; localStorage.setItem(KEY + '_hide', hideDone ? '1' : '0'); render(); };
   $('#dnList').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.edit) { editing = b.dataset.edit; render(); return; }
+    if (b.dataset.cancel) { editing = null; render(); return; }
+    if (b.dataset.save) { saveEdit(); return; }
     if (b.dataset.done) { const n = notes.find((x) => x.id === b.dataset.done); if (n) n.done = !n.done; }
     if (b.dataset.del) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Delete'; }, 2500); return; } notes = notes.filter((x) => x.id !== b.dataset.del); }
     saveN(); render();
   };
+  function saveEdit() {
+    const n = notes.find((x) => x.id === editing), box = $('#dnList .dnEdit'); if (!n || !box) return;
+    const text = box.value.trim(); if (text) { n.text = text; n.type = $('#dnList .dnEType').value; n.edited = Date.now(); }
+    editing = null; saveN(); render();
+  }
+  $('#dnList').addEventListener('keydown', (e) => { if (!e.target.classList.contains('dnEdit')) return; e.stopPropagation();
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveEdit(); } if (e.key === 'Escape') { editing = null; render(); } });
   $('#dnCopy').onclick = async () => {
     const txt = notes.filter((n) => !n.done).reverse().map((n, i) => `${i + 1}. [${n.type}] ${n.text}`).join('\n');
     try { await navigator.clipboard.writeText(txt || 'No open notes.'); $('#dnCopy').textContent = 'Copied'; }
