@@ -16,6 +16,7 @@
 <style>
 :root{color-scheme:dark;--bg:#0c0e13;--panel:#151922;--line:#262c39;--ink:#e9edf4;--mute:#8c95a8;--a:#38c6ff;--b:#ff8a3d;--c:#b388ff;--ok:#2fe08a;--r:12px}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:rgba(12,14,19,.94);backdrop-filter:blur(8px)}
 h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0}
@@ -42,10 +43,10 @@ input[type=search]{width:auto;flex:1 1 160px}
 input[type=file]{display:none}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
 .tabs button{flex:none;min-height:40px;font-size:13px;border-left:3px solid var(--lc,#555)}
-#wrap{position:relative;margin:10px -14px 6px;touch-action:none;user-select:none;-webkit-user-select:none}
-#cv{display:block;width:100%;height:min(64vh,480px)}
+#wrap{position:relative;margin:8px -14px 4px;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{display:block;width:100%;height:300px}
 #mini{display:block;width:100%;height:34px;border-radius:8px;margin:0 0 8px;touch-action:none;cursor:pointer}
-#ov{display:block;width:100%;height:132px;border-radius:10px;touch-action:none;cursor:pointer}
+#ov{display:block;width:100%;height:190px;border-radius:10px;touch-action:none;cursor:pointer}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .grow{flex:1}
 #pos{font:600 15px "Space Grotesk",monospace;min-width:120px}
@@ -79,6 +80,30 @@ input[type=file]{display:none}
 .note{background:#1d2230;border-radius:10px;padding:10px 12px;color:var(--mute);font-size:13px}
 #out audio{width:100%;margin-top:10px}
 code{overflow-wrap:anywhere}
+.trtop{display:flex;gap:8px;align-items:center}
+.shead{display:flex;align-items:center;gap:8px;margin:8px 0}
+.shead i{width:8px;align-self:stretch;min-height:34px;border-radius:4px;background:var(--sc)}
+.shead .t{flex:1;min-width:0;display:grid}.shead .t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.shead .t span{font-size:12px;color:var(--mute)}
+.stageplay{position:absolute;width:52px;height:52px;border-radius:26px;background:rgba(233,237,244,.92);color:#0c0e13;border:0;font-size:18px;padding:0}
+.stageplay:hover{background:#fff}
+.lenrow{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px}
+.lenrow span{font-weight:700;background:#1c212c;border-radius:20px;padding:9px 16px}
+button.round{border-radius:22px;width:44px;padding:0;font-size:20px}
+.center{text-align:center}
+.dashed{width:100%;border-style:dashed;background:transparent;color:#c7b0ff;margin-top:10px}
+.divlabel{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:12px;margin:16px 0 10px}.divlabel::before,.divlabel::after{content:"";flex:1;height:1px;background:var(--line)}
+.pchip{border-radius:20px;min-height:40px}
+#trRows{display:grid;gap:8px;margin-top:12px}
+.trow{background:#0f1219;border-radius:12px}
+.trh{width:100%;background:none;border:0;justify-content:flex-start;min-height:52px;padding:0 14px;gap:10px;font-size:15px}
+.trh:hover{background:#151a24}
+.trh i{width:4px;height:18px;border-radius:2px}.trh .n{flex:1;text-align:left}.trh .v{color:var(--mute);font-weight:400}.trh .c{color:var(--mute)}
+.trb{padding:0 14px 14px;display:grid;gap:10px}.trb .hint{margin:0}.trb>button{justify-self:start}
+.toggle{width:100%;justify-content:space-between;background:#0f1219;border:0;min-height:52px;margin-top:8px;text-align:left;font-weight:600}
+.toggle i{flex:none;width:46px;height:26px;border-radius:13px;background:#323848;position:relative}
+.toggle i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#9aa3b2;transition:left .15s}
+.toggle.on{background:#0f1219;color:var(--ink)}.toggle.on i{background:var(--ok)}.toggle.on i::after{left:23px;background:#fff}
+details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
 @media(max-width:600px){header{padding:8px 12px}.transport{margin-left:0;width:100%}#pos{min-width:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -87,15 +112,17 @@ code{overflow-wrap:anywhere}
 <header>
   <h1>Mix Lab</h1>
   <div class="views" role="tablist"><button id="vArr" class="on">Arrange</button><button id="vTr">Transitions</button></div>
-  <div class="transport"><button class="pri" id="play">▶ Play</button><button class="sm" id="loopBtn" title="Loop the transition (L)">⟲ Loop: off</button><span id="pos">0:00 · bar 0</span></div>
+  <div class="transport"><button class="pri" id="play">▶ Play</button><button class="sm" id="undo" aria-label="Undo">↶</button><button class="sm" id="redo" aria-label="Redo">↷</button><button class="sm" id="loopBtn" title="Loop the transition (L)">⟲ Loop: off</button><span id="pos">0:00 · bar 0</span></div>
 </header>
 <main>
 
 <!-- ARRANGE -->
 <section id="arr">
   <h2 id="mixTitle">Your mix</h2>
-  <canvas id="ov" aria-label="The whole mix: tap to move the playhead"></canvas>
-  <p class="hint">Drag ≡ to reorder songs. Tap a transition to open it in the editor. Moving a song also moves everything after it.</p>
+  <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
+  <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><span class="grow"></span>
+    <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aDrop" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
+  <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (everything after it follows). Tap a box to edit that transition. Colours along the bottom: <span style="color:#ff5d5d">drop</span>, <span style="color:#ffd166">build-up</span>, <span style="color:#5aa9ff">breakdown</span>, grey intro and outro.</p>
   <div class="list" id="mixlist"></div>
   <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
 </section>
@@ -108,35 +135,38 @@ code{overflow-wrap:anywhere}
 
 <!-- TRANSITIONS -->
 <section id="tr" hidden>
-  <div class="tools"><button class="sm" id="trBack">← Arrange</button><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button><h2 id="trTitle" style="margin:0" class="grow"></h2></div>
-  <div class="tools vers" style="margin-top:8px"><span class="hint" style="margin:0">Versions</span><span id="vers" class="chips"></span><button class="sm" id="vSave">+ Save as new version</button><button class="sm" id="vUpd" hidden>Update</button></div>
-  <div class="tabs" id="tabs" style="margin-top:10px"></div>
-  <div id="wrap"><canvas id="cv"></canvas></div>
-  <canvas id="mini" aria-label="Overview: tap or drag to scroll"></canvas>
+  <div class="trtop"><button class="sm" id="trBack">← Mix</button><div class="grow"><h2 style="margin:0">Edit transition</h2><div class="hint" style="margin:0" id="trSub"></div></div><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button></div>
+  <div class="row" id="pairRow" hidden><span class="chips" id="pairs"></span></div>
+  <div id="heads">
+  <div id="headTop"></div>
+  <div id="wrap"><canvas id="cv" aria-label="Stacked songs with the transition box"></canvas><button id="trPlay" class="stageplay" hidden>▶</button></div>
   <div id="sel"></div>
-  <div class="tools">
-    <button class="sm" id="toTr">⇤ Start</button>
-    <button class="sm" id="undo" title="Undo">↶</button><button class="sm" id="redo" title="Redo">↷</button>
-    <button class="sm" id="zo">−</button><button class="sm" id="zi">+</button>
-    <label class="hint" style="margin:0">Snap</label>
-    <select id="snap" style="width:auto"><option value="1">1 bar</option><option value="0.25" selected>1 beat</option><option value="0.125">½ beat</option><option value="0.0625">¼ beat</option></select>
-    <button class="sm" id="step">Hard cut: off</button>
-    <button class="sm" id="delpt" disabled>Delete point</button>
-    <button class="sm" id="clrl">Clear lane</button>
+  <div id="simpleBox">
+    <div class="lenrow"><button class="round" id="lenDn" aria-label="Shorter transition">−</button><span id="lenTxt">16 bars</span><button class="round" id="lenUp" aria-label="Longer transition">+</button></div>
+    <p class="hint center">Drag the white box to choose <b>where</b> the transition happens. Pull its edges, or use − +, for <b>how long</b>. Drag a song outside the box to line it up. Tap the coloured strip on a song to correct its sections.</p>
   </div>
-  <p class="hint">Tap to add a point and drag to move it. Hard cuts have a square handle that slides the cut, and their round ends set the levels. Double-tap a point to delete it. Drag a waveform to slide the song (by bars, Shift for beats). Drag the bar numbers or the strip to scroll, tap them to move the playhead. Hold Alt to place freely. Keys: Space play, L loop, Ctrl+Z undo.</p>
-  <h2 style="margin-top:14px">Songs in this transition</h2>
-  <div class="list" id="rows"></div>
-</section>
-
-<section id="trset" hidden>
-  <h2>Transition</h2>
-  <div class="row" id="pairRow" hidden><label>Edit</label><span class="chips" id="pairs"></span></div>
-  <div class="row"><label>Length (bars)</label><input type="number" step="1" min="1" id="len"><span class="hint" style="margin:0">no limit; presets fill this window</span></div>
-  <div class="row"><label>Comes in</label><button class="sm" data-n="-4">−4 bars</button><button class="sm" data-n="-1">−1</button><button class="sm" data-n="1">+1</button><button class="sm" data-n="4">+4 bars</button></div>
-  <h2 style="margin-top:14px">Presets</h2>
+  <div id="headBot"></div>
+  </div>
+  <div id="fineBox" hidden>
+    <div class="tools"><h2 id="fineTitle" class="grow" style="margin:0"></h2><button class="pri sm" id="fineDone">Done</button></div>
+    <div class="tabs" id="tabs" style="margin-top:8px"></div>
+    <canvas id="mini" aria-label="Overview: tap or drag to scroll"></canvas>
+    <div class="tools">
+      <button class="sm" id="toTr">⇤ Start</button><button class="sm" id="zo" aria-label="Zoom out">−</button><button class="sm" id="zi" aria-label="Zoom in">+</button>
+      <label class="hint" style="margin:0" for="snap">Snap</label>
+      <select id="snap" style="width:auto"><option value="1">1 bar</option><option value="0.25" selected>1 beat</option><option value="0.125">½ beat</option><option value="0.0625">¼ beat</option></select>
+      <button class="sm" id="step">Hard cut: off</button><button class="sm" id="delpt" disabled>Delete point</button><button class="sm" id="clrl">Clear in this transition</button>
+    </div>
+    <p class="hint">Tap to add a point and drag to move it. Hard cuts have a square handle that slides the cut. Double-tap a point to delete it. Hold Alt to place freely. Editing points sets this row to Custom.</p>
+  </div>
+  <button class="dashed" id="triBtn">+ Add the next song (triple drop)</button>
+  <div class="divlabel">Presets</div>
   <div class="chips" id="presets"></div>
-  <p class="hint">Presets draw ordinary points, so you can edit everything afterwards.</p>
+  <div id="trRows"></div>
+  <button class="toggle" id="kl2" role="switch"><span>Key lock (keep the pitch when the tempo changes)</span><i></i></button>
+  <button class="toggle" id="follow" role="switch"><span>Points move with a song when you slide it</span><i></i></button>
+  <div class="tools vers" style="margin-top:10px"><span class="hint" style="margin:0">Versions</span><span id="vers" class="chips"></span><button class="sm" id="vSave">+ Save as new version</button><button class="sm" id="vUpd" hidden>Update</button></div>
+  <details class="more"><summary>Song tools: tempo, beat grid, start bar</summary><div class="list" id="rows"></div></details>
 </section>
 
 <section id="loopsec" hidden>
@@ -187,7 +217,7 @@ code{overflow-wrap:anywhere}
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/app.js?v=5"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
 </html>
