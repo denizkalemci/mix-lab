@@ -8,6 +8,8 @@ const LN={vol:{n:'Volume',d:1,lo:0,hi:1,c:'#38c6ff'},low:{n:'Bass',d:1,lo:0,hi:1
 const KEYS=Object.keys(LN);
 // section colours are hidden for now (tapped by accident); detection still feeds Auto mix, drops and Jump to drop
 const SHOWSEC=false;
+// auto features that lean on drop/section detection are switched off for now (Deniz: focus on custom transitions); set to true to bring them back
+const AUTO=false;document.documentElement.classList.toggle('noauto',!AUTO);
 const COLS=['#38c6ff','#ff8a3d','#b388ff'];
 const emptyLanes=()=>Object.fromEntries(KEYS.map(k=>[k,[]]));
 const uid=()=>'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -245,7 +247,7 @@ $('#loopBtn').onclick=()=>{S.loop=!S.loop;loopUI();if(live)restart();save()};
 function loopUI(){$('#loopBtn').textContent='⟲ Loop: '+(S.loop?'on':'off');$('#loopBtn').classList.toggle('on',S.loop);$('#loopBtn').hidden=S.view!=='trans'}
 function posText(p){const nd=live?nextDrop(p):null;$('#pos').textContent=fmtT(p*spb())+' · bar '+(Math.round(p*4)/4)+(nd!=null?' · drop in '+Math.ceil(nd-p)+(Math.ceil(nd-p)===1?' bar':' bars'):'')}
 // bars-to-drop countdown: the next detected drop of any song that is playing (within 32 bars)
-function nextDrop(p){let best=null;S.songs.forEach((s,k)=>{if(!audible(k))return;const st=start(k);for(const b of mainDrops(k)){const t=st+b-(s.inBar||0);if(t>p+0.05&&t-p<=32&&songBarAt(segs(k),t)!=null&&(best==null||t<best))best=t}});return best}
+function nextDrop(p){if(!AUTO)return null;let best=null;S.songs.forEach((s,k)=>{if(!audible(k))return;const st=start(k);for(const b of mainDrops(k)){const t=st+b-(s.inBar||0);if(t>p+0.05&&t-p<=32&&songBarAt(segs(k),t)!=null&&(best==null||t<best))best=t}});return best}
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
@@ -590,7 +592,7 @@ function renderTr(){
   $('#pairRow').hidden=ix.length<3;
   if(ix.length>=3)$('#pairs').innerHTML=ix.slice(1).map((kk,i)=>`<button class="sm ${S.pair===i?'on':''}" data-pair="${i}">${i+1}. ${esc(S.songs[kk-1].name.slice(0,16))} → ${esc(S.songs[kk].name.slice(0,16))}</button>`).join('');
   const cur=B.lmode==='drops'?'drops':presetOf(B.tr);
-  $('#presets').innerHTML=[['auto','✦ Auto'],...PRESETS.map(p=>[p[0],p[1]]),...(B.dropSave||B.lmode==='drops'?[['drops','⇵ Lined-up drops']]:[]),['custom','Custom']].map(([id,n])=>`<button class="pchip ${cur===id&&!B.mypre?'on':''}" data-p="${id}">${n}</button>`).join('')
+  $('#presets').innerHTML=[...(AUTO?[['auto','✦ Auto']]:[]),...PRESETS.map(p=>[p[0],p[1]]),...(AUTO&&(B.dropSave||B.lmode==='drops')?[['drops','⇵ Lined-up drops']]:[]),['custom','Custom']].map(([id,n])=>`<button class="pchip ${cur===id&&!B.mypre?'on':''}" data-p="${id}">${n}</button>`).join('')
     +MYP.map(m=>`<button class="pchip my ${B.mypre===m.id?'on':''}" data-mp="${m.id}">★ ${esc(m.name)}</button>`).join('')
     +`<button class="pchip add" data-mps="1">+ Save as my preset</button>`+(B.mypre&&MYP.some(m=>m.id===B.mypre)?`<button class="pchip del" data-mpd="${B.mypre}" aria-label="Delete this preset">✕ Delete ★ ${esc(MYP.find(m=>m.id===B.mypre).name)}</button>`:'');
   $('#mpRow').hidden=!mpOpen;
@@ -678,7 +680,7 @@ $('#bkFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)resto
 // ---------- triple drops as one unit: presets that set up both transitions of a three-song stack together ----------
 const TRIP=[['tdrop','⇶ Triple drop','All three drops land on the same bar, all at full volume. Only the third song keeps its bass.'],['relay','↝ Bass relay 1→2→3','The three songs overlap; the bass passes from song 1 to 2 to 3 at even steps.']];
 function triUI(){const ix=selIdx(),on=ix.length===3;$('#triRow').hidden=!on;if(!on)return;const c=S.songs[ix[2]].tri;
-  $('#triChips').innerHTML=TRIP.map(([id,n])=>`<button class="pchip ${c===id?'on':''}" data-tri3="${id}">${n}</button>`).join('');$('#triNote').textContent=c?TRIP.find(t=>t[0]===c)[2]+' Fine-tune each pair below.':'Set up all three songs at once, then fine-tune each pair below.'}
+  $('#triChips').innerHTML=TRIP.filter(t=>AUTO||t[0]!=='tdrop').map(([id,n])=>`<button class="pchip ${c===id?'on':''}" data-tri3="${id}">${n}</button>`).join('');$('#triNote').textContent=c?TRIP.find(t=>t[0]===c)[2]+' Fine-tune each pair below.':'Set up all three songs at once, then fine-tune each pair below.'}
 function triApply(id){const ix=selIdx();if(ix.length!==3)return;const[k0,k1,k2]=ix,B=S.songs[k1],C=S.songs[k2];snap();
   if(id==='relay'){keepCustom(k1);keepCustom(k2);const L=Math.max(8,B.tlen);B.lmode=C.lmode=null;
     boxEdit(k1,b=>{b.tlen=L});setPreset(k1,'bass');C.inBar=0;C.entry=Math.round(L/2)+1;C.tlen=L;setPreset(k2,'bass')}
@@ -1002,7 +1004,10 @@ cv.addEventListener('pointermove',e=>{
   if(drag.h){const{h,k}=drag,o=start(k);
     // a circle that is half of a step moves up/down only, until it is pulled sideways: then it breaks free of the step
     if(h.kind==='end'){if(drag.hx0==null)drag.hx0=x;if(Math.abs(x-drag.hx0)>10){h.kind='pt';h.pts=[h.pt]}}
-    if(h.kind!=='end'){let ab=snapT(tOf(x),e);const al=e.altKey?null:alignAt(x,k);guide=al;if(al!=null)ab=al;const nx=ab-o;h.pts.forEach(p=>p[0]=nx)}
+    if(h.kind!=='end'){let ab=snapT(tOf(x),e);const al=e.altKey?null:alignAt(x,k);guide=al;if(al!=null)ab=al;let nx=ab-o;
+      // circles can't overtake: a dragged circle stops at its neighbours' vertical lines
+      const L=S.songs[k].lanes[S.lane],is=h.pts.map(p=>L.indexOf(p)).filter(i=>i>=0);if(is.length){const lo=L[Math.min(...is)-1],hi=L[Math.max(...is)+1];if(lo)nx=Math.max(nx,lo[0]);if(hi)nx=Math.min(nx,hi[0]);if(guide!=null&&Math.abs(guide-(nx+o))>1e-6)guide=null}
+      h.pts.forEach(p=>p[0]=nx)}
     if(h.kind!=='step')h.pt[1]=vsnap(vOf(drag.r,y),e.altKey);
     drag.moved=true;sortL(k);showSel();dirty=true;draw();return}
   if(drag.tap){const dx=x-drag.x0;
