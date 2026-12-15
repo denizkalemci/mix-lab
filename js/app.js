@@ -155,7 +155,7 @@ function schedExtras(g,N,k,from,to,t0){const s=S.songs[k],k2=spb(),at=b=>t0+(b-f
   const pulses=(prm,w,depth,shape)=>{if(!w)return;const a=Math.max(w[0],from),b=Math.min(w[1],to);if(b<=a)return;prm.setValueAtTime(1,at(a));
     for(let x=Math.ceil(a/beat)*beat;x<b;x+=beat){const T=at(x);shape(prm,x,T,depth)}prm.setValueAtTime(1,at(b))};
   const X=s.x2||{};if(k>0&&X.pump)pulses(N.pump.gain,win(k),0.25,(prm,x,T,d)=>{prm.setValueAtTime(1,Math.max(T-0.004,0));prm.linearRampToValueAtTime(d,T);prm.linearRampToValueAtTime(1,T+beat*k2*0.75)});
-  const nx=S.songs[k+1];if(nx&&nx.x2&&nx.x2.gate){const pat=[1,0,1,1,0,1,0,1,1,0,1,0,1,1,0,1];    const w=win(k+1),a=Math.max(w[0],from),b=Math.min(w[1],to);for(let x=Math.ceil(a/(beat/4))*(beat/4);x<b;x+=beat/4){const i=Math.round(x/(beat/4))%16;N.gate.gain.setValueAtTime(pat[i]?1:0.08,at(x))}if(b>a)N.gate.gain.setValueAtTime(1,at(b))}}
+  insOf(k).forEach(m=>{const nx=S.songs[m];if(!(nx.x2&&nx.x2.gate))return;const pat=[1,0,1,1,0,1,0,1,1,0,1,0,1,1,0,1];    const w=win(m),a=Math.max(w[0],from),b=Math.min(w[1],to);for(let x=Math.ceil(a/(beat/4))*(beat/4);x<b;x+=beat/4){const i=Math.round(x/(beat/4))%16;N.gate.gain.setValueAtTime(pat[i]?1:0.08,at(x))}if(b>a)N.gate.gain.setValueAtTime(1,at(b))})}
 // reverse swell: the first bar of the incoming song after the box, reversed, washed in reverb, swelling into the drop
 const REVC=new Map();
 function schedSwell(g,from,to,t0){const k2=spb(),at=b=>t0+(b-from)*k2;
@@ -179,7 +179,7 @@ function schedSong(g,k,from,to,t0,hor){
     const src=g.ctx.createBufferSource();src.buffer=P.buf;src.playbackRate.value=r;
     const sgn=g.ctx.createGain(),f=0.003;sgn.gain.setValueAtTime(0,when);sgn.gain.linearRampToValueAtTime(1,when+f);
     if(e<to||!g.offline){sgn.gain.setValueAtTime(1,when+dur-f);sgn.gain.linearRampToValueAtTime(0,when+dur)}
-    const nx=S.songs[k+1];if(nx&&nx.tr&&nx.tr.fx==='tape'&&nx.tlen>0){const E=start(k+1)+nx.tlen;if(a<=E-1&&e>=E-0.5){const at=b=>t0+(b-from)*k2;src.playbackRate.setValueAtTime(r,Math.max(at(E-1),when));src.playbackRate.linearRampToValueAtTime(r*0.05,at(E))}}
+    for(const m of insOf(k)){const nx=S.songs[m];if(!(nx.tr&&nx.tr.fx==='tape'))continue;const E=start(m)+nx.tlen;if(a<=E-1&&e>=E-0.5){const at=b=>t0+(b-from)*k2;src.playbackRate.setValueAtTime(r,Math.max(at(E-1),when));src.playbackRate.linearRampToValueAtTime(r*0.05,at(E))}}
     src.connect(sgn);sgn.connect(N.inp);src.start(Math.max(when,g.ctx.currentTime),off+Math.max(0,g.ctx.currentTime-when)*r,dur*r);g.srcs.push(src);
   });
   return true;
@@ -349,7 +349,7 @@ async function loadLib(){
 function camShift(c,n){if(!c||!n)return c;const num=parseInt(c),l=c.slice(-1);return(((num-1+7*n)%12+12)%12+1)+l}
 function keyOf(k){const r=recOf(k),s=S.songs[k];return r?.key?.camelot?camShift(r.key.camelot,s?.semi||0):null}
 // smallest shift (±1, ±2 semitones) that makes song k's key work with the song before
-function fixSemi(k){const a=keyOf(k-1),r=recOf(k);if(!a||!r?.key)return null;for(const n of[1,-1,2,-2]){const t=(S.songs[k].semi||0)+n;if(Math.abs(t)<=3&&keyOk(a,camShift(r.key.camelot,t)))return n}return null}
+function fixSemi(k){const a=keyOf(outOf(k)),r=recOf(k);if(!a||!r?.key)return null;for(const n of[1,-1,2,-2]){const t=(S.songs[k].semi||0)+n;if(Math.abs(t)<=3&&keyOk(a,camShift(r.key.camelot,t)))return n}return null}
 const clearTri=k=>{[k,k+1].forEach(i=>{if(S.songs[i])S.songs[i].tri=null})};
 function keyName(k){const c=keyOf(k),n=KEYLIST.find(x=>x[0]===c);return n?n[1]:''}
 function camNum(k){return k&&+String(k).slice(0,-1)}
@@ -420,6 +420,18 @@ function ovRange(){const end=Math.max(16,mixEnd()+2);if(S.ova==null||S.ovb==null
 const aselK=()=>S.songs.findIndex(s=>s.uid===S.asel);
 // slots: each song goes in the first slot whose last song has gone quiet before it starts (so a song that keeps playing keeps its slot)
 function songQuietEnd(k){const s=S.songs[k],g=segs(k);if(!g.length)return start(k);let e=g[g.length-1].t1;const v=s.lanes.vol;if(v.length&&v[v.length-1][1]<0.01){let i=v.length-1;while(i>0&&v[i-1][1]<0.01)i--;e=Math.min(e,start(k)+v[i][0])}return e}
+// the outgoing song of transition k: the song before it in the list if it is still playing when k comes in,
+// otherwise the latest earlier song that is (e.g. song 1 still playing after songs 2 and 3 of a triple drop ended)
+function playsAt(j,X){const g=segs(j);if(!g.some(x=>x.t0<=X+1e-6&&x.t1>X+1))return false;const so=start(j),v=S.songs[j].lanes.vol.filter(p=>p[0]+so<X-1e-6);return lv(v,1,X-so)>0.01}
+function pickOut(k){if(!(k>0))return-1;const X=start(k);if(playsAt(k-1,X))return k-1;for(let j=k-2;j>=0;j--)if(playsAt(j,X))return j;return k-1}
+function outOf(k){if(!(k>0))return-1;const u=S.songs[k].outU;if(u){const j=S.songs.findIndex(s=>s.uid===u);if(j>=0&&j<k)return j}return k-1}
+const insOf=j=>S.songs.map((s,m)=>m).filter(m=>m>0&&S.songs[m].tlen>0&&outOf(m)===j);
+// move each transition's generated rows to the song that is really playing when the new song comes in
+function syncOuts(){let ch=false;for(let k=1;k<S.songs.length;k++){const B=S.songs[k];if(!(B.tlen>0))continue;const was=outOf(k),now=pickOut(k);
+    if(now===was){if(!B.outU&&now>=0)B.outU=S.songs[now].uid;continue}
+    const ids=genIds(k);clearRows(k,ids);B.outU=S.songs[now].uid;genRows(k,ids);ch=true}
+  if(ch&&S.view==='trans'){const ix=selIdx();if(ix.length>=2){const o=outOf(ix[1]);if(o>=0&&ix[0]!==o){S.sel[0]=S.songs[o].uid;S.extra=(S.extra||[]).filter(u=>u!==S.sel[0])}}}
+  return ch}
 function slots(){const ends=[],of=[];S.songs.forEach((s,k)=>{const st=start(k);let i=ends.findIndex(e=>e<=st+1e-6);if(i<0){i=ends.length;ends.push(0)}of.push(i);ends[i]=songQuietEnd(k)});return{of,n:Math.max(3,ends.length)}}
 function drawOv(){
   if(S.view!=='arrange')return;{const want=Math.max(190,ORU+slots().n*56+8);if(Math.abs(ovc.clientHeight-want)>1)ovc.style.height=want+'px'}const w=ovc.clientWidth,h=ovc.clientHeight;if(!w)return;const dp=window.devicePixelRatio||1;ovc.width=w*dp;ovc.height=h*dp;oc.setTransform(dp,0,0,dp,0,0);
@@ -555,10 +567,10 @@ function renderArr(){
   S.songs.forEach((s,k)=>{
     const r=recOf(k);
     if(k>0&&s.split){parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span></div>`)}
-    else if(k>0){const ka=keyOf(k-1),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
+    else if(k>0){const ka=keyOf(outOf(k)),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
       const trip=k+1<S.songs.length&&st[k+1]<songEnd(k-1);
-      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}</div>`)}
-    parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
+      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}</div>`)}
+    parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
   $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below, or try the demo mix.</p>';
 }
@@ -620,12 +632,15 @@ $('#autoVers').onclick=e=>{const b=e.target.closest('[data-av]');if(!b)return;co
 function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)})}
 $('#mixlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.ms){const s2=S.songs[+d.msk];s2[d.ms]=!s2[d.ms];b.classList.toggle('on',s2[d.ms]);msLive();save();renderArr();drawOv();return}
   if(d.tr)openTrans(+d.tr);if(d.tri)openTrans(+d.tri,true);
   if(d.up){snap();moveSongIdx(+d.up,+d.up-1);fixSel();renderAll();changed()}
   if(d.dn){snap();moveSongIdx(+d.dn,+d.dn+1);fixSel();renderAll();changed()}
   if(d.rm){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},2500);return}
     snap();reorder(()=>S.songs.splice(+d.rm,1));fixSel();renderAll();changed()}
 });
+$('#mixlist').addEventListener('input',e=>{const r=e.target.closest('[data-gv]');if(!r)return;const v=+r.value,l=document.querySelector(`[data-gl="${r.dataset.gv}"]`);if(l)l.textContent=(v>0?'+':'')+v+' dB'});
+$('#mixlist').addEventListener('change',e=>{const r=e.target.closest('[data-gv]');if(!r)return;snap();S.songs[+r.dataset.gv].gainDb=+r.value;changed();restart()});
 let rdrag=null;
 $('#mixlist').addEventListener('pointerdown',e=>{const h=e.target.closest('[data-h]');if(!h)return;e.preventDefault();h.setPointerCapture(e.pointerId);rdrag={k:+h.dataset.h,moved:false};snap();h.closest('.mrow').classList.add('dragging')});
 $('#mixlist').addEventListener('pointermove',e=>{if(!rdrag)return;const rows=[...document.querySelectorAll('.mrow')];let t=rdrag.k;
@@ -639,21 +654,21 @@ const LADDER=[1,2,4,8,12,16,24,32,48,64,96,128];
 function renderTr(){
   const ix=selIdx();if(ix.length<2)return;const k=curIn(),B=S.songs[k];
   $('#trSub').textContent='Transition '+k+' of '+(S.songs.length-1)+(ix.length>2?' · triple drop':'');
-  const head=(kk)=>{const s=S.songs[kk],rc=recOf(kk),r=ratio(kk),pct=(r-1)*100,ok=kk>0&&keyOk(keyOf(kk-1),keyOf(kk));
-    return `<div class="shead" style="--sc:${COLS[kk%3]}" data-k="${kk}"><i></i><div class="t"><b>${esc(s.name)}</b><span>${s.bpm} BPM${Math.abs(pct)>0.05?` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`:''}${kk>0&&s.inBar?` · comes in at its bar ${+(+s.inBar).toFixed(2)}`:''}</span></div><span class="key ${ok?'ok':''}">${esc(keyOf(kk)||'?')}${s.semi?` (${s.semi>0?'+':''}${s.semi})`:''}</span>${kk>0&&!ok&&keyOf(kk)&&keyOf(kk-1)&&fixSemi(kk)!=null?`<button class="xs fixk" data-a="fixkey" aria-label="Shift this song's key to match">Fix key</button>`:''}${s.semi?`<button class="xs" data-a="unsemi" aria-label="Undo the key shift">↺</button>`:''}<button class="xs ${s.mute?'on':''}" data-a="mute" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-a="solo" aria-label="Solo ${esc(s.name)}">S</button></div>`};
+  const head=(kk)=>{const s=S.songs[kk],rc=recOf(kk),r=ratio(kk),pct=(r-1)*100,ok=kk>0&&keyOk(keyOf(outOf(kk)),keyOf(kk));
+    return `<div class="shead" style="--sc:${COLS[kk%3]}" data-k="${kk}"><i></i><div class="t"><b>${esc(s.name)}</b><span>${s.bpm} BPM${Math.abs(pct)>0.05?` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`:''}${kk>0&&s.inBar?` · comes in at its bar ${+(+s.inBar).toFixed(2)}`:''}</span></div><span class="key ${ok?'ok':''}">${esc(keyOf(kk)||'?')}${s.semi?` (${s.semi>0?'+':''}${s.semi})`:''}</span>${kk>0&&!ok&&keyOf(kk)&&keyOf(outOf(kk))&&fixSemi(kk)!=null?`<button class="xs fixk" data-a="fixkey" aria-label="Shift this song's key to match">Fix key</button>`:''}${s.semi?`<button class="xs" data-a="unsemi" aria-label="Undo the key shift">↺</button>`:''}<button class="xs ${s.mute?'on':''}" data-a="mute" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-a="solo" aria-label="Solo ${esc(s.name)}">S</button></div>`};
   $('#headTop').innerHTML=head(ix[0]);$('#headBot').innerHTML=ix.slice(1).map(head).join('');
   $('#lenTxt').textContent=B.tlen+' bar'+(B.tlen===1?'':'s');
   const last=ix[ix.length-1];
   $('#triBtn').hidden=!(ix.length===3||last<S.songs.length-1);$('#triBtn').textContent=ix.length===3?'Back to two songs':'+ Add the next song (triple drop)';
   $('#pairRow').hidden=ix.length<3;
-  if(ix.length>=3)$('#pairs').innerHTML=ix.slice(1).map((kk,i)=>`<button class="sm ${S.pair===i?'on':''}" data-pair="${i}">${i+1}. ${esc(S.songs[kk-1].name.slice(0,16))} → ${esc(S.songs[kk].name.slice(0,16))}</button>`).join('');
+  if(ix.length>=3)$('#pairs').innerHTML=ix.slice(1).map((kk,i)=>`<button class="sm ${S.pair===i?'on':''}" data-pair="${i}">${i+1}. ${esc(S.songs[outOf(kk)].name.slice(0,16))} → ${esc(S.songs[kk].name.slice(0,16))}</button>`).join('');
   const cur=B.lmode==='drops'?'drops':presetOf(B.tr);
   $('#presets').innerHTML=[...(AUTO?[['auto','✦ Auto']]:[]),...PRESETS.map(p=>[p[0],p[1]]),...(AUTO&&(B.dropSave||B.lmode==='drops')?[['drops','⇵ Lined-up drops']]:[]),['custom','Custom']].map(([id,n])=>`<button class="pchip ${cur===id&&!B.mypre?'on':''}" data-p="${id}">${n}</button>`).join('')
     +MYP.map(m=>`<button class="pchip my ${B.mypre===m.id?'on':''}" data-mp="${m.id}">★ ${esc(m.name)}</button>`).join('')
     +`<button class="pchip add" data-mps="1">+ Save as my preset</button>`+(B.mypre&&MYP.some(m=>m.id===B.mypre)?`<button class="pchip del" data-mpd="${B.mypre}" aria-label="Delete this preset">✕ Delete ★ ${esc(MYP.find(m=>m.id===B.mypre).name)}</button>`:'');
   $('#mpRow').hidden=!mpOpen;
   const X2=B.x2||{};$('#extras').innerHTML='<span class="hint" style="margin:0">Extras</span>'+[['pump','Sidechain pump (new song)','The new song ducks on every beat through the box, like it is pumping to a kick.'],['gate','Trance gate (old song)','The old song is chopped in a 16-step pattern through the box.'],['swell','Reverse swell into the end','A reversed, reverb-washed copy of the bar after the box swells up into it.']].map(([id,n,tip])=>`<button class="sm ${X2[id]?'on':''}" data-x2="${id}" title="${tip}">${n}</button>`).join('')+`<button class="sm ${S.bassMono?'on':''}" data-bm="1" title="Whole mix: everything under 150 Hz in mono">Bass mono (whole mix): ${S.bassMono?'on':'off'}</button>`;
-  {const w=trWin(),ex=S.extra||[];const cand=w?S.songs.map((s2,j)=>j).filter(j=>j<ix[0]&&songEnd(j)>w[0]+0.5):[];
+  {const w=trWin(),ex=S.extra||[];const cand=w?S.songs.map((s2,j)=>j).filter(j=>j<ix[1]&&!ix.includes(j)&&songEnd(j)>w[0]+0.5):[];
    $('#keepRow').innerHTML=cand.length||ex.length?'<span class="hint" style="margin:0">Still playing</span>'+cand.concat(extraIdx().filter(j=>!cand.includes(j))).map(j=>{const on=ex.includes(S.songs[j].uid);return`<button class="sm ${on?'on':''}" data-keep="${S.songs[j].uid}">${on?'− Hide':'+ Show'} ${j+1}. ${esc(S.songs[j].name.slice(0,22))}</button>`}).join(''):'';$('#keepRow').hidden=!(cand.length||ex.length)}
   $('#trRows').innerHTML=ROWS.map(R=>{const v=B.tr[R.id],open=S.openRow===R.id,lab=v==='custom'?'Custom':(R.opts.find(o=>o[0]===v)||['','None'])[1];
     return `<div class="trow ${open?'open':''}"><button class="trh" data-row="${R.id}" aria-expanded="${open}"><i style="background:${R.c}"></i><span class="n">${R.n}</span><span class="v">${lab}</span><span class="c" aria-hidden="true">${open?'⌃':'⌄'}</span></button>${open?`<div class="trb"><div class="chips">${R.opts.map(o=>`<button class="sm ${v===o[0]?'on':''}" data-opt="${R.id}:${o[0]}">${o[1]}</button>`).join('')}</div><p class="hint">${R.note}</p><button class="sm" data-fine="${R.id}">✎ Fine-tune points</button></div>`:''}</div>`}).join('');
@@ -680,13 +695,13 @@ function mainDropsOld(k){const l=secOf(k),o=[];let i=0;while(i<l.length){if(l[i]
     while(j<l.length){if(l[j]==='drop'){j++;continue}let g=j;while(g<l.length&&l[g]!=='drop')g++;if(g<l.length&&g-j<4){j=g;continue}break}
     if(j-i>=16)o.push(i/2);i=j}
   return o.length?o:l.map((v,i2)=>v==='drop'&&(i2===0||l[i2-1]!=='drop')?i2/2:null).filter(v=>v!=null)}
-function dropPickUI(k){const o=k-1,A=S.songs[o],da=mainDrops(o),db=mainDrops(k),P=S.songs[k].dpick||{};
+function dropPickUI(k){const o=outOf(k),A=S.songs[o],da=mainDrops(o),db=mainDrops(k),P=S.songs[k].dpick||{};
   $('#dpA').innerHTML=da.map((b,i)=>`<option value="${i}" ${P.ia===i?'selected':''}>Drop ${i+1} · its bar ${b+1}</option>`).join('');
   $('#dpB').innerHTML=db.map((b,i)=>`<option value="${i}" ${P.ib===i?'selected':''}>Drop ${i+1} · its bar ${b+1}</option>`).join('');
   $('#dpAn').textContent=A.name;$('#dpBn').textContent=S.songs[k].name;$('#dropPick').hidden=!P.on}
 $('#dpA').onchange=$('#dpB').onchange=()=>{const k=curIn();if(k==null)return;lineUpDrops(+$('#dpA').value,+$('#dpB').value)};
 function lineUpDrops(ia,ib,kk,q){
-  const k=kk??curIn();if(k==null)return;const o=k-1,A=S.songs[o],B=S.songs[k];
+  const k=kk??curIn();if(k==null)return;const o=outOf(k),A=S.songs[o],B=S.songs[k];
   const daB=mainDrops(o),dbB=mainDrops(k),da=daB.map(b=>start(o)+(b-A.inBar)),db=dbB;
   if(!da.length||!db.length)return q?false:toast('Could not find a drop in '+(!da.length?A.name:B.name)+'. Try sliding the songs by hand instead.');
   const cur=start(k);if(ia==null){ia=da.findIndex(t=>t>=cur&&t>start(o));if(ia<0)ia=da.length-1}if(ib==null)ib=db.findIndex(b=>b>=2);if(ib<0)ib=0;
@@ -887,7 +902,7 @@ function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
 function openTrans(k,triple){S.sz=null;S.extra=[];
-  const ids=S.songs.map(s=>s.uid);if(triple&&!ids[k+1])triple=false;S.sel=triple?[ids[k-1],ids[k],ids[k+1]]:[ids[k-1],ids[k]];S.pair=0;S.fine=false;
+  const ids=S.songs.map(s=>s.uid);if(triple&&!ids[k+1])triple=false;syncOuts();const o=outOf(k);S.sel=triple?[ids[o],ids[k],ids[k+1]]:[ids[o],ids[k]];S.pair=0;S.fine=false;
   setView('trans');fitView();S.play=start(k)-4;dirty=true;draw();window.scrollTo({top:0,behavior:'smooth'});
 }
 $('#trBack').onclick=()=>setView('arrange');
@@ -912,7 +927,7 @@ function rowsStatus(){
   document.querySelectorAll('[data-st]').forEach(el=>{const k=+el.dataset.st,s=S.songs[k];if(!s)return;const rc=recOf(k),r=ratio(k),pct=(r-1)*100,q=STAT.get(s.uid);
     let t=`Key ${keyOf(k)||'?'}${rc?.key?' ('+keyName(k)+')':''} · ${rc?.lufs!=null?rc.lufs+' LUFS':''}`;
     if(Math.abs(r-1)>1e-4)t+=` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`+(S.keyLock?(q!=null?` · key lock preparing ${Math.round(q*100)}%`:''):' · pitch follows tempo');
-    if(k>0&&keyOf(k)&&keyOf(k-1))t+=keyOk(keyOf(k-1),keyOf(k))?' · keys match the song before':' · keys may clash with the song before';
+    if(k>0&&keyOf(k)&&keyOf(outOf(k)))t+=keyOk(keyOf(outOf(k)),keyOf(k))?' · keys match the song before':' · keys may clash with the song before';
     el.textContent=t});
 }
 $('#rows').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const k=+b.closest('[data-k]').dataset.k,s=S.songs[k],a=b.dataset.a;
@@ -929,12 +944,12 @@ function msLive(){if(live)S.songs.forEach((s,k)=>{const N=live.g.chains.get(s.ui
 
 // versions (A/B) of the current transition
 function trData(k){
-  const X=start(k),L=S.songs[k].tlen,o=k-1,so=start(o),A=S.songs[o],B=S.songs[k],inW=(abs)=>abs>=X-1e-6&&abs<=X+L+1e-6;
+  const X=start(k),L=S.songs[k].tlen,o=outOf(k),so=start(o),A=S.songs[o],B=S.songs[k],inW=(abs)=>abs>=X-1e-6&&abs<=X+L+1e-6;
   const pick=(s,st)=>Object.fromEntries(KEYS.map(q=>[q,s.lanes[q].filter(p=>inW(p[0]+st)).map(p=>[p[0]+st-X,...p.slice(1)])]));
   return{tr:Object.assign({},B.tr),inBar:B.inBar,lmode:B.lmode||null,entry:B.entry,tlen:L,out:pick(A,so),inn:pick(B,X),lo:A.loops.filter(l=>inW(l.at+so)).map(l=>({at:l.at+so-X,pat:l.pat})),li:B.loops.filter(l=>inW(l.at+X)).map(l=>({at:l.at+X-X,pat:l.pat}))};
 }
 function trApply(k,d){
-  const o=k-1,A=S.songs[o],B=S.songs[k];
+  const o=outOf(k),A=S.songs[o],B=S.songs[k];
   const X0=start(k),L0=B.tlen,inW0=abs=>abs>=X0-1e-6&&abs<=X0+L0+1e-6,so=start(o);
   for(const q of KEYS){A.lanes[q]=A.lanes[q].filter(p=>!inW0(p[0]+so));B.lanes[q]=B.lanes[q].filter(p=>!inW0(p[0]+X0))}
   A.loops=A.loops.filter(l=>!inW0(l.at+so));B.loops=B.loops.filter(l=>!inW0(l.at+X0));
@@ -1175,7 +1190,7 @@ function showSel(){
   el.textContent=(S.songs[k]?S.songs[k].name+' · ':'')+L.n+' point at bar '+(+(selPt[0]+start(k)).toFixed(3))+' → '+txt;
 }
 $('#delpt').onclick=()=>{if(!selPt)return;const k=kOfRow(selRow);snap();const tw=twinOf(S.songs[k].lanes[S.lane],selPt);if(tw)delPt(k,tw,true);delPt(k,selPt)};
-$('#clrl').onclick=()=>{if(S.lane==='loops')return;snap();const k=curIn(),w=trWin();if(k==null)return;const ix=[k-1,k];
+$('#clrl').onclick=()=>{if(S.lane==='loops')return;snap();const k=curIn(),w=trWin();if(k==null)return;const ix=[outOf(k),k];
   ix.forEach(kk=>{const o=start(kk);S.songs[kk].lanes[S.lane]=S.songs[kk].lanes[S.lane].filter(p=>p[0]+o<w[0]-1e-6||p[0]+o>w[1]+1e-6)});markCustom(S.lane);selPt=null;showSel();changed();toast('Cleared '+LN[S.lane].n+' inside this transition.')};
 function tabs(){const t=[...KEYS.map(k=>[k,LN[k].n,LN[k].c]),['loops','Loops','#2fe08a']];$('#tabs').innerHTML=t.map(([k,n,c])=>`<button data-l="${k}" style="--lc:${c}" class="${S.lane===k?'on':''}">${n}</button>`).join('')}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.lane=b.dataset.l;selPt=null;renderTr();save()};
@@ -1212,12 +1227,12 @@ function loopPat(v,L){
   const out=[];let rem=L;[L/2,L/4,Infinity].forEach((share,i)=>{let n=Math.floor(Math.min(share,rem)/sz[i]+1e-9);while(n-->0){out.push(sz[i]);rem-=sz[i]}});
   return out.length?out.join(' '):null}
 function clearRows(k,ids){
-  if(!(k>0))return;const o=k-1,A=S.songs[o],B=S.songs[k],X=start(k),E=X+B.tlen,so=start(o),inW=abs=>abs>=X-1e-6&&abs<=E+1e-6;
+  if(!(k>0))return;const o=outOf(k),A=S.songs[o],B=S.songs[k],X=start(k),E=X+B.tlen,so=start(o),inW=abs=>abs>=X-1e-6&&abs<=E+1e-6;
   for(const id of ids){for(const q of ROW[id].lanes){A.lanes[q]=A.lanes[q].filter(p=>!inW(p[0]+so));B.lanes[q]=B.lanes[q].filter(p=>!inW(p[0]+X))}
     if(id==='loop')A.loops=A.loops.filter(l=>!inW(l.at+so))}
 }
 function genRows(k,ids){
-  if(!(k>0))return;const o=k-1,A=S.songs[o],B=S.songs[k],X=start(k),L=B.tlen,E=X+L,M=X+L/2,so=start(o),t=B.tr;if(!(L>0))return;
+  if(!(k>0))return;const o=outOf(k),A=S.songs[o],B=S.songs[k],X=start(k),L=B.tlen,E=X+L,M=X+L/2,so=start(o),t=B.tr;if(!(L>0))return;
   const a=emptyLanes(),b=emptyLanes();
   for(const id of ids){const v=t[id];
     if(id==='vol'){
@@ -1236,7 +1251,7 @@ function genRows(k,ids){
 }
 // change a transition's box (entry and/or length); generated rows are redrawn for the new box, custom points inside the box move with it
 function boxEdit(k,fn,noMove){
-  if(!(k>0))return fn(S.songs[k]);const B=S.songs[k],o=k-1,A=S.songs[o],ids=genIds(k);clearRows(k,ids);
+  if(!(k>0))return fn(S.songs[k]);const B=S.songs[k],o=outOf(k),A=S.songs[o],ids=genIds(k);clearRows(k,ids);
   const so=start(o),X0=start(k),E0=X0+B.tlen,e0=B.entry;fn(B);B.entry=Math.max(0,B.entry);B.tlen=Math.max(1,B.tlen);const d=noMove?0:B.entry-e0;
   if(d){const inW=ab=>ab>=X0-1e-6&&ab<=E0+1e-6;
     for(const id of TRK.filter(i=>B.tr[i]==='custom')){for(const q of ROW[id].lanes){A.lanes[q].forEach(p=>{if(inW(p[0]+so))p[0]+=d});A.lanes[q].sort((x,y)=>x[0]-y[0])}if(id==='loop')A.loops.forEach(l=>{if(inW(l.at+so))l.at+=d})}}
@@ -1244,7 +1259,7 @@ function boxEdit(k,fn,noMove){
 }
 function keepCustom(k){const B=S.songs[k];if(B.lmode==='drops'){B.dropSave=JSON.parse(JSON.stringify(trData(k)));return}if(TRK.some(i=>B.tr[i]==='custom'))B.customSave=JSON.parse(JSON.stringify(trData(k)))}
 function setRow(k,id,v){keepCustom(k);S.songs[k].mypre=null;clearTri(k);S.songs[k].lmode=null;clearRows(k,[id]);S.songs[k].tr[id]=v;genRows(k,[id]);S.songs[k].vcur=-1}
-function autoTr(k){const a=keyOf(k-1),b=keyOf(k);return a&&b&&!keyOk(a,b)?'echo':'bass'}
+function autoTr(k){const a=keyOf(outOf(k)),b=keyOf(k);return a&&b&&!keyOk(a,b)?'echo':'bass'}
 function setPreset(k,id){keepCustom(k);S.songs[k].mypre=null;S.songs[k].lmode=null;if(id==='auto')id=autoTr(k);const p=PRESETS.find(x=>x[0]===id);if(!p)return;clearRows(k,TRK);S.songs[k].tr=Object.assign({},p[2]);genRows(k,TRK);S.songs[k].vcur=-1}
 function markCustom(q){if(!S.fine)return;const k=curIn();if(k==null)return;const B=S.songs[k];B.mypre=null;clearTri(k);B.lmode=null;const id=q==='loops'?'loop':ROWS.find(R=>R.lanes.includes(q))?.id;if(id&&B.tr[id]!=='custom'){B.tr[id]='custom'}}
 
@@ -1258,7 +1273,7 @@ $('#echoT').onchange=e=>{S.echo=+e.target.value;changed()};
 
 let rt=0;
 function changed(){
-  save();dirty=true;
+  syncOuts();save();dirty=true;
   if(S.view==='trans'){renderTr()}else{renderArr();drawOv()}
   mixUI();
   if(live){clearTimeout(rt);rt=setTimeout(restart,150)}

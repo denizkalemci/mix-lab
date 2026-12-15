@@ -60,6 +60,7 @@ input[type=file]{display:none}
 .item .m{font-size:12px;color:var(--mute)}
 .mrow{border-left:4px solid var(--sc)}
 .mrow.dragging{opacity:.6;outline:2px dashed var(--mute)}
+.mvol{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-right:4px}.mvol input{width:90px}.mvol span{min-width:48px;text-align:right}@media(max-width:600px){.mvol input{width:60px}.mvol span{display:none}}
 .handle{cursor:grab;touch-action:none;min-width:34px;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:18px}
 .chip{justify-self:start;margin-left:28px;font-size:13px;min-height:38px;border-style:dashed;background:#121620}
 .chip .ok{color:#7ff0b8}.chip .warn{color:#ffb38a}
@@ -246,7 +247,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=21"></script>
+<script src="js/app.js?v=22"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
