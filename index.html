@@ -238,6 +238,20 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div id="exRes"></div>
 </section>
 
+<section id="vidsec">
+  <h2>Video export</h2>
+  <div id="vidBody">
+  <p class="hint" style="margin-top:0">Makes an MP4 of the whole mix with visuals that move with the music. Laptop only (Chrome or Edge). The preview follows the mix while it plays. The file name comes from the box above.</p>
+  <canvas id="vidPrev" width="640" height="360" style="width:100%;max-width:640px;aspect-ratio:16/9;border-radius:12px;background:#05060a;display:block"></canvas>
+  <div class="tools" style="margin-top:8px"><label class="hint" style="margin:0" for="vidStyle">Style</label><select id="vidStyle" style="width:auto"><option value="pulse">Pulse</option><option value="tunnel">Tunnel</option></select>
+  <label class="hint" style="margin:0" for="vidQ">Size</label><select id="vidQ" style="width:auto"><option value="1080">1080p (1920×1080)</option><option value="720">720p (faster, smaller)</option></select>
+  <label class="hint" style="margin:0"><input type="checkbox" id="vidTitles"> Song titles</label>
+  <button class="pri" id="vidGo">Make video (MP4)</button></div>
+  <div class="bar"><i id="vidProg"></i></div>
+  <p class="hint" id="vidMsg">Takes a few minutes for a long mix. Chrome and Edge ask where to save, then write the file as it goes.</p>
+  </div>
+</section>
+
 <section>
   <h2>Autosave</h2>
   <p class="hint" style="margin-top:0" id="saveInfo">Every change is saved on this device automatically.</p>
@@ -249,7 +263,9 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=29"></script>
+<script src="js/app.js?v=30"></script>
+<script src="js/mp4-muxer.js?v=1" defer></script>
+<script src="js/video.js?v=1" defer></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>
