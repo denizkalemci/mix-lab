@@ -11,7 +11,7 @@
 
   // ---------- features: the same code for the live preview and the export ----------
   function newFeat() {
-    return { lp: 0, lp2: 0, bass: 0, lvl: 0, hi: 0, pk: { bass: 1e-3, lvl: 1e-3, hi: 1e-3 }, slow: 0, burst: 0, cool: 0 };
+    return { lp: 0, lp2: 0, bass: 0, lvl: 0, hi: 0, pk: { bass: 1e-3, lvl: 1e-3, hi: 1e-3 }, slow: 0, burst: 0, cool: 0, avg: 0, kick: 0 };
   }
   // mono samples of one frame -> smoothed, self-normalising 0..1 values, plus a burst on drops
   function feed(F, x, sr) {
@@ -26,7 +26,8 @@
     const norm = (k, v) => { F.pk[k] = Math.max(v, F.pk[k] * dec, 1e-3); return Math.min(1, v / F.pk[k]); };
     const nb = norm('bass', b), nl = norm('lvl', l), nh = norm('hi', h);
     const att = (o, v, up, dn) => o + (v - o) * (1 - Math.exp(-dt / (v > o ? up : dn)));
-    F.bass = att(F.bass, nb, 0.02, 0.18); F.lvl = att(F.lvl, nl, 0.03, 0.3); F.hi = att(F.hi, nh, 0.02, 0.15);
+    F.avg = att(F.avg, nb, 0.35, 0.35); F.kick = att(F.kick, Math.min(1, Math.max(0, nb - F.avg) * 4), 0.004, 0.11);
+    F.bass = att(F.bass, nb, 0.01, 0.14); F.lvl = att(F.lvl, nl, 0.03, 0.3); F.hi = att(F.hi, nh, 0.02, 0.15);
     // drop: bass jumps well above its slow average after a quieter stretch
     F.slow = att(F.slow, nb, 2.5, 2.5); F.cool = Math.max(0, F.cool - dt); F.burst = Math.max(0, F.burst - dt * 1.4);
     if (F.cool <= 0 && nb > 0.75 && F.slow < 0.45) { F.burst = 1; F.cool = 6; }
@@ -67,10 +68,10 @@
     }
   }
   function drawPulse(c, w, h, s, F, t, hue, rnd) {
-    const cx = w / 2, cy = h / 2, r = (170 + F.bass * 140 + F.burst * 60) * s;
+    const sh = F.kick * 14 * s, cx = w / 2 + (rnd() - 0.5) * sh, cy = h / 2 + (rnd() - 0.5) * sh, hb = Math.pow(F.bass, 1.6), r = (150 + hb * 190 + F.kick * 170 + F.burst * 60) * s;
     // glow
     const gl = c.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 2.4);
-    gl.addColorStop(0, `hsla(${hue},90%,65%,${0.35 + F.bass * 0.4})`); gl.addColorStop(1, 'hsla(0,0%,0%,0)');
+    gl.addColorStop(0, `hsla(${hue},90%,65%,${0.25 + hb * 0.45 + F.kick * 0.3})`); gl.addColorStop(1, 'hsla(0,0%,0%,0)');
     c.fillStyle = gl; c.fillRect(0, 0, w, h);
     // spiky ring
     const n = 120; c.beginPath();
@@ -79,33 +80,39 @@
       const rr = r * (1 + 0.08 * F.hi * wob + 0.04 * F.lvl);
       const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr; i ? c.lineTo(x, y) : c.moveTo(x, y);
     }
-    c.closePath(); c.lineWidth = (4 + F.hi * 6) * s; c.strokeStyle = `hsl(${hue},95%,${60 + F.bass * 25}%)`; c.shadowColor = c.strokeStyle; c.shadowBlur = 30 * s; c.stroke(); c.shadowBlur = 0;
+    c.closePath(); c.lineWidth = (4 + F.hi * 5 + F.kick * 10) * s; c.strokeStyle = `hsl(${hue},95%,${60 + F.bass * 25}%)`; c.shadowColor = c.strokeStyle; c.shadowBlur = 30 * s; c.stroke(); c.shadowBlur = 0;
     c.fillStyle = `hsla(${hue},80%,12%,0.85)`; c.beginPath(); c.arc(cx, cy, r * 0.82, 0, Math.PI * 2); c.fill();
     // particles: a steady trickle that follows the highs, a big burst on drops
-    const spawn = Math.floor(F.hi * 3) + (F.burst > 0.95 ? 160 : 0);
+    const spawn = Math.floor(F.hi * 3 + F.kick * 12) + (F.burst > 0.95 ? 160 : 0);
     for (let i = 0; i < spawn; i++) { const a = rnd() * Math.PI * 2, v = (2 + rnd() * 10 * (F.burst > 0.95 ? 1.6 : 0.6)) * s; P.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1 }); }
     c.fillStyle = `hsl(${(hue + 30) % 360},100%,80%)`;
     for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.x += p.vx; p.y += p.vy; p.l -= 0.012; if (p.l <= 0 || p.x < 0 || p.x > w || p.y < 0 || p.y > h) { P.splice(i, 1); continue; } c.globalAlpha = p.l; c.fillRect(p.x, p.y, 3 * s, 3 * s); }
     c.globalAlpha = 1; if (P.length > 1500) P.splice(0, P.length - 1500);
   }
   let TZ = 0;
+  // a winding round tunnel: the path bends, rings pump outward on every kick, speed and brightness follow the bass
   function drawTunnel(c, w, h, s, F, t, hue) {
-    const cx = w / 2 + Math.sin(t * 0.3) * 40 * s, cy = h / 2 + Math.cos(t * 0.23) * 25 * s;
-    TZ += (0.012 + F.lvl * 0.03 + F.burst * 0.06);
-    const n = 26;
+    TZ += 0.01 + F.lvl * 0.02 + F.kick * 0.05 + F.burst * 0.06;
+    const hb = Math.pow(F.bass, 1.5), bend = (z) => [Math.sin(t * 0.5 + z * 2.2) * 260 * s * z, Math.cos(t * 0.37 + z * 1.7) * 150 * s * z];
+    const cx = w / 2, cy = h / 2, n = 34, pts = [];
     for (let i = n; i >= 1; i--) {
-      const z = ((i - (TZ % 1)) / n), sc = 1 / (z * z * 3 + 0.02), sz = 60 * s * sc;
-      if (sz > w * 2) continue;
-      const rot = t * 0.2 + i * 0.12 + F.bass * 0.2, light = Math.max(0, 1 - z) * (0.35 + F.bass * 0.65);
-      c.save(); c.translate(cx, cy); c.rotate(rot);
-      c.strokeStyle = `hsla(${(hue + i * 4) % 360},90%,${45 + light * 35}%,${0.15 + light * 0.85})`; c.lineWidth = Math.max(1, (2 + F.hi * 6) * s * sc * 0.25);
-      c.strokeRect(-sz * 1.6, -sz, sz * 3.2, sz * 2);
-      c.restore();
+      const z = (i - (TZ % 1)) / n; if (z <= 0.01) continue;
+      const sc = 1 / (z * z * 2.6 + 0.03), [bx, by] = bend(z), rad = (70 + hb * 30 + F.kick * 45 * (1 - z)) * s * sc;
+      if (rad > w * 1.6) continue;
+      const light = Math.max(0, 1 - z) * (0.25 + hb * 0.55 + F.kick * 0.4);
+      const x = cx + bx, y = cy + by; pts.push([x, y, rad, z]);
+      c.beginPath();
+      for (let k = 0; k <= 48; k++) { const a = k / 48 * Math.PI * 2, wob = 1 + Math.sin(a * 5 + t * 2 + i) * 0.05 * (0.4 + F.hi), rr = rad * wob;
+        const px = x + Math.cos(a) * rr * 1.25, py = y + Math.sin(a) * rr; k ? c.lineTo(px, py) : c.moveTo(px, py); }
+      c.strokeStyle = `hsla(${(hue + i * 5) % 360},95%,${40 + light * 45}%,${Math.min(1, 0.1 + light)})`;
+      c.lineWidth = Math.max(1, (1.5 + hb * 5 + F.kick * 8) * s * Math.min(sc, 6) * 0.35);
+      c.shadowColor = c.strokeStyle; c.shadowBlur = (8 + F.kick * 25) * s; c.stroke();
     }
-    // light streaks on the beat
-    c.globalAlpha = 0.25 + F.bass * 0.5; c.strokeStyle = `hsl(${hue},100%,75%)`; c.lineWidth = 2 * s;
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + t * 0.1, r0 = 80 * s, r1 = r0 + (200 + F.bass * 600) * s; c.beginPath(); c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.stroke(); }
-    c.globalAlpha = 1;
+    c.shadowBlur = 0;
+    // a glowing core at the far end, brighter on the kick
+    const far = pts[0] || [cx, cy, 40 * s];
+    const cg = c.createRadialGradient(far[0], far[1], 0, far[0], far[1], (60 + F.kick * 120) * s);
+    cg.addColorStop(0, `hsla(${hue},100%,85%,${0.3 + F.kick * 0.6})`); cg.addColorStop(1, 'hsla(0,0%,0%,0)'); c.fillStyle = cg; c.fillRect(0, 0, w, h);
   }
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
