@@ -59,6 +59,7 @@ input[type=file]{display:none}
 .item .t div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .m{font-size:12px;color:var(--mute)}
 .mrow{border-left:4px solid var(--sc)}
+section.folded>:not(h2){display:none!important}.fold{margin-left:10px;vertical-align:middle;font-size:12px}
 .mrow.dragging{opacity:.6;outline:2px dashed var(--mute)}
 .mvol{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-right:4px}.mvol input{width:90px}.mvol span{min-width:48px;text-align:right}@media(max-width:600px){.mvol input{width:60px}.mvol span{display:none}}
 .handle{cursor:grab;touch-action:none;min-width:34px;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:18px}
@@ -135,9 +136,10 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div class="tools" id="autoVers" data-auto="1" hidden style="margin-bottom:8px"></div>
   <canvas id="ov" aria-label="The whole mix: tap a song to select it, tap a box to edit that transition"></canvas>
   <div class="tools" style="margin-top:8px"><button class="sm" id="ovZo" aria-label="Zoom out">−</button><button class="sm" id="ovZi" aria-label="Zoom in">+</button><button class="sm" id="ovFit">Fit</button><button class="sm" id="ovE">Energy</button><button class="sm pri" id="playAll">▶ Play all transitions</button><button class="sm" id="tourPrev" hidden aria-label="Previous transition">⏮</button><button class="sm" id="tourNext" hidden aria-label="Next transition">⏭</button><span class="grow"></span>
-    <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aLoop">⟳ Sample loop</button><button class="sm" id="aNote">+ Note at playhead</button><button class="sm" id="mselBtn">☐ Select several</button><button class="sm" id="mselClr" hidden>Clear selection</button><button class="sm" id="aDrop" data-auto="1" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
+    <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aLoop">⟳ Sample loop</button><button class="sm" id="aNote">+ Note at playhead</button><button class="sm" id="mselBtn">☐ Select several</button><button class="sm" id="mselClr" hidden>Clear selection</button><button class="sm" id="mselAfter" title="Select the tapped song and every song after it">⇥ Select all after</button><button class="sm" id="mselCopy" hidden>⧉ Copy selected</button><button class="sm" id="mselPaste" hidden>⎘ Paste at playhead</button><button class="sm" id="aDrop" data-auto="1" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
   <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (other songs stay where they are). Tap a box to edit that transition.</p>
   <div class="chips" id="marks" style="margin:0 0 8px"></div>
+  <div class="tools" id="mlHead" style="margin:6px 0"><b class="grow">Songs in this mix</b></div>
   <div class="list" id="mixlist"></div>
   <div id="voxsec" hidden style="margin-top:12px"><h3 style="margin:0 0 4px">Layers: vocals and loops</h3><p class="hint" style="margin:0 0 6px">Acapellas play on top of the mix, stretched to the mix BPM without changing their pitch. Type the BPM the acapella was made at, set where it starts, then nudge the timing until it sits on the beat. Add more with 🎤 in Your songs.</p><div class="list" id="voxlist"></div></div>
   <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
@@ -247,7 +249,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=28"></script>
+<script src="js/app.js?v=29"></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>

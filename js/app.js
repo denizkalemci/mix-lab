@@ -379,7 +379,7 @@ function renderLib(){
   // next-song suggestions: best matches for the last song in the mix (key, BPM, energy)
   let sug='';if(S.songs.length&&!q){const lk=S.songs.length-1,lr=Object.assign({},recOf(lk),{key:{camelot:keyOf(lk)}});
     const c=[...LIB.values()].filter(r=>!r.demo&&r.status==='ready'&&!S.songs.some(s=>s.songId===r.id)).map(r=>[pairCost(lr,r),r]).sort((x,y)=>x[0]-y[0]).slice(0,4);
-    if(c.length)sug=`<div class="sug"><div class="hint" style="margin:0 0 4px">Good next songs after <b>${esc(S.songs[lk].name)}</b></div>${c.map(([v,r])=>`<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${r.bpm} BPM · <span class="key ${keyOk(keyOf(lk),r.key.camelot)?'ok':''}">${esc(r.key.camelot)}</span> · ${r.lufs} LUFS · ${v<1?'great match':v<2.5?'good match':'ok match'}</div></div><button class="sm pri" data-add="${r.id}">+ Mix</button></div>`).join('')}</div>`}
+    if(c.length&&window.SUGF&&SUGF())sug=`<div class="sug"><div class="hint" style="margin:0">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Show</button></div></div>`;else if(c.length)sug=`<div class="sug"><div class="hint" style="margin:0 0 4px">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Hide</button></div>${c.map(([v,r])=>`<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${r.bpm} BPM · <span class="key ${keyOk(keyOf(lk),r.key.camelot)?'ok':''}">${esc(r.key.camelot)}</span> · ${r.lufs} LUFS · ${v<1?'great match':v<2.5?'good match':'ok match'}</div></div><button class="sm pri" data-add="${r.id}">+ Mix</button></div>`).join('')}</div>`}
   $('#lib').innerHTML=sug+rows.map(r=>{
     const ok=r.status==='ready',inMix=S.songs.some(s=>s.songId===r.id);
     const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last&&keyOk(last,r.key.camelot)?'ok':''}" data-kfix="${r.id}" title="${esc(r.key.name)}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}, tap to correct">${esc(r.key.camelot)}${r.key.manual?' ✎':''}</button>`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
@@ -429,7 +429,19 @@ const ovc=$('#ov'),oc=ovc.getContext('2d');const ORU=22;
 function ovRange(){const end=Math.max(16,mixEnd()+2);if(S.ova==null||S.ovb==null||S.ovb-S.ova<4)return[-1,end];return[S.ova,S.ovb]}
 // several songs selected in Arrange (not saved): drag one of them to move them all by the same number of bars
 let MSEL=[],MSELON=false;
-function mselUI(){const b=$('#mselBtn');if(!b)return;b.classList.toggle('on',MSELON);b.textContent=MSELON?(MSEL.length?'✓ '+MSEL.length+' selected · Done':'Tap songs to select · Done'):'☐ Select several';$('#mselClr').hidden=!MSEL.length}
+let GCLIP=null; // copied group of songs (not saved)
+function selectAfter(){const base=MSEL.length?Math.min(...MSEL.map(u=>S.songs.findIndex(s=>s.uid===u))):aselK();if(!(base>=0))return toast('Tap a song first, then Select all after.');
+  MSEL=S.songs.slice(base).map(s=>s.uid);MSELON=true;S.asel=null;mselUI();drawOv();toast('Selected '+MSEL.length+' songs from '+S.songs[base].name+' to the end. Drag one to move them all.')}
+function copyGroup(){const ix=S.songs.map((s,k)=>k).filter(k=>MSEL.includes(S.songs[k].uid));if(!ix.length)return toast('Select some songs first.');const st=starts();
+  GCLIP={t0:st[ix[0]],songs:ix.map(k=>({s:JSON.parse(JSON.stringify(S.songs[k])),at:st[k]-st[ix[0]]}))};mselUI();toast('Copied '+ix.length+' song'+(ix.length>1?'s':'')+'. Move the playhead and tap Paste.')}
+function pasteGroup(){if(!GCLIP)return;snap();const at=Math.max(0,Math.round(livePos()));const st=starts(),abs=S.songs.map((s,k)=>({s,t:st[k],old:true})),map={};
+  const add=GCLIP.songs.map(({s:c,at:o})=>{const n=JSON.parse(JSON.stringify(c));map[c.uid]=n.uid=uid();n.lock=false;n.vers=[];n.vcur=-1;return{s:n,t:at+o,old:false}});
+  add.forEach(a=>{const u=a.s.outU;a.s.outU=u&&map[u]?map[u]:null});
+  const all=abs.concat(add).sort((x,y)=>x.t-y.t||(x.old===y.old?0:x.old?-1:1));if(all[0]&&!all[0].old&&abs.length){/* keep the old first song first */all.splice(all.indexOf(abs[0]),1);all.unshift(abs[0]);abs[0].t=0}
+  S.songs=all.map(a=>a.s);S.songs.forEach((s,k)=>{s.entry=k?Math.max(0,all[k].t-all[k-1].t):0});
+  add.forEach(a=>{const k=S.songs.indexOf(a.s);if(k>0&&!a.s.outU){genRows(k,genIds(k));for(const q of KEYS){const seen=new Set();a.s.lanes[q]=a.s.lanes[q].filter(p=>{const key=p[0]+':'+p[1];if(seen.has(key))return false;seen.add(key);return true})}}});
+  MSEL=add.map(a=>a.s.uid);MSELON=true;S.asel=null;fixSel();mselUI();renderAll();changed();toast('Pasted '+add.length+' song'+(add.length>1?'s':'')+' at bar '+at+'. They are selected, so you can drag them into place.')}
+function mselUI(){const b=$('#mselBtn');if(!b)return;$('#mselCopy').hidden=!MSEL.length;$('#mselPaste').hidden=!GCLIP;b.classList.toggle('on',MSELON);b.textContent=MSELON?(MSEL.length?'✓ '+MSEL.length+' selected · Done':'Tap songs to select · Done'):'☐ Select several';$('#mselClr').hidden=!MSEL.length}
 function moveGroup(d){const ix=S.songs.map((s,k)=>k).filter(k=>MSEL.includes(S.songs[k].uid));if(!ix.length||!d)return 0;
   if(ix.some(k=>S.songs[k].lock)){toast('A locked song is selected. Unlock it to move the group.');return 0}
   const st=starts();let lo=-Infinity,hi=Infinity;
@@ -438,7 +450,7 @@ function moveGroup(d){const ix=S.songs.map((s,k)=>k).filter(k=>MSEL.includes(S.s
   // transitions touching the group: generated rows are rebuilt; custom points on the other song stay with the right song
   const aff=new Set();S.songs.forEach((s,m)=>{if(m>0&&s.tlen>0&&(ix.includes(m)!==ix.includes(outOf(m))))aff.add(m)});
   const info=[...aff].map(m=>({m,ids:genIds(m),o:outOf(m),X:st[m],E:st[m]+S.songs[m].tlen}));info.forEach(q=>clearRows(q.m,q.ids));
-  info.forEach(q=>{const M=S.songs[q.m],A=S.songs[q.o],as=st[q.o],sh=ix.includes(q.m)?d:-d,inW=ab=>ab>=q.X-1e-6&&ab<=q.E+1e-6;
+  info.forEach(q=>{const M=S.songs[q.m],A=S.songs[q.o],as=st[q.o],sh=ix.includes(q.m)?0:-d,inW=ab=>ab>=q.X-1e-6&&ab<=q.E+1e-6;
     for(const id of TRK.filter(i=>M.tr[i]==='custom')){for(const ln of ROW[id].lanes){A.lanes[ln].forEach(p=>{if(inW(p[0]+as))p[0]+=sh});A.lanes[ln].sort((x,y)=>x[0]-y[0])}if(id==='loop')A.loops.forEach(l=>{if(inW(l.at+as))l.at+=sh})}});
   const abs=st.map((v,k)=>ix.includes(k)?v+d:v);S.songs.forEach((s,k)=>{s.entry=k?Math.max(0,abs[k]-abs[k-1]):0});
   info.forEach(q=>genRows(q.m,q.ids));return d}
@@ -510,7 +522,7 @@ ovc.addEventListener('pointerdown',e=>{
   const isSel=s.uid===S.asel;
   if(isSel&&Math.abs(x-x0)<14){snap();if(k>0)clearRows(k,genIds(k));od={trimL:true,k,t0:t,done:0,w,a,b};return}
   if(isSel&&Math.abs(x-x1)<14){snap();od={trimR:true,k,t0:t,end0:songEnd(k)-start(k),w,a,b};return}
-  od={body:true,k,x0:x,t0:t,e0:s.entry,tb,w,a,b,multi:MSEL.length>0&&MSEL.includes(s.uid)||(e.shiftKey||MSELON)};
+  od={body:true,k,x0:x,t0:t,e0:s.entry,tb,w,a,b,multi:MSELON||e.shiftKey||e.ctrlKey||e.metaKey,mod:e.shiftKey||e.ctrlKey||e.metaKey};
 });
 ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+x/od.w*(od.b-od.a),q=e.shiftKey?0.25:1,d=Math.round((t-(od.t0??t))/q)*q;
   if(od.head){seekTo(looseT(t,od.a,od.b,od.w),true);return}
@@ -521,7 +533,7 @@ ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+
   if(od.body&&od.multi&&MSEL.includes(S.songs[od.k].uid)){if(!od.move&&Math.abs(x-od.x0)>6){od.move=true;snap();od.gd=0;od.g0=JSON.stringify(S.songs)}
     if(od.move){const want=d;if(want!==od.gd){S.songs=JSON.parse(od.g0);const got=moveGroup(want);od.gd=want;drawOv();toast('Moved '+MSEL.length+' songs by '+(got>0?'+':'')+got+' bars')}}return}
   if(od.body){if(!od.move&&Math.abs(x-od.x0)>6){if(od.k===0)return;od.move=true;snap()}
-    if(od.move){const tgt=Math.max(0,od.e0+d),B=S.songs[od.k];if(tgt!==B.entry)boxEdit(od.k,B=>{B.entry=tgt});drawOv();toast(B.name+' comes in at bar '+start(od.k))}}
+    if(od.move){const tgt=Math.max(0,od.e0+d),B=S.songs[od.k];if(tgt!==B.entry)boxEdit(od.k,B=>{B.entry=tgt},true);drawOv();toast(B.name+' comes in at bar '+start(od.k))}}
 });
 const oup=e=>{if(!od)return;const o=od;od=null;
   if(o.head){const[x]=ovLocal(e);seekTo(looseT(o.a+x/o.w*(o.b-o.a),o.a,o.b,o.w));return}
@@ -531,7 +543,7 @@ const oup=e=>{if(!od)return;const o=od;od=null;
   if(o.body&&o.move){changed();return}
   if(o.body||o.empty){
     if(o.tb>0&&(o.empty||o.body)){const[x]=ovLocal(e),t=o.a+x/o.w*(o.b-o.a);if(t>=start(o.tb)&&t<=start(o.tb)+S.songs[o.tb].tlen&&o.body&&S.songs[o.k].uid===S.asel){openTrans(o.tb);return}}
-    if(o.body&&o.multi){const u=S.songs[o.k].uid;MSEL=MSEL.includes(u)?MSEL.filter(x=>x!==u):MSEL.concat(u);mselUI();drawOv();return}
+    if(o.body&&o.multi){const u=S.songs[o.k].uid;if(!MSELON){MSELON=true;if(S.asel&&S.asel!==u&&!MSEL.includes(S.asel))MSEL.push(S.asel)}S.asel=null;MSEL=MSEL.includes(u)?MSEL.filter(x=>x!==u):MSEL.concat(u);if(!MSEL.length)MSELON=false;mselUI();drawOv();return}
     if(o.body){S.asel=S.songs[o.k].uid;drawOv();toast('Selected '+S.songs[o.k].name+'. Drag its white edges to trim, or tap a box to edit that transition.')}
     else{S.asel=null;seekTo(looseT(o.t,o.a,o.b,o.w))}}
 };
@@ -1553,7 +1565,15 @@ document.addEventListener('keydown',e=>{
 });
 window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,moveGroup,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
 $('#keyRep').onclick=()=>keyReport();
-$('#mselBtn').onclick=()=>{MSELON=!MSELON;if(!MSELON&&!MSEL.length){}mselUI();toast(MSELON?'Tap songs to select them, then drag one to move them all together.':'Selection kept: drag any selected song to move them all. Clear removes it.')};
+// hide/show whole sections and the song list (remembered on this device)
+{const FK='mixlab_fold';let F={};try{F=JSON.parse(localStorage.getItem(FK)||'{}')}catch(e){}
+ const setF=(id,on)=>{F[id]=on;try{localStorage.setItem(FK,JSON.stringify(F))}catch(e){}};
+ const mk=(id,el,apply)=>{const b=document.createElement('button');b.className='xs fold';const upd=()=>{const on=!!F[id];apply(on);b.textContent=on?'Show':'Hide';b.setAttribute('aria-expanded',!on)};b.onclick=()=>{setF(id,!F[id]);upd()};el.append(b);upd()};
+ document.querySelectorAll('section>h2').forEach(h=>{const sec=h.parentElement;if(!sec.id||sec.id==='arr'||sec.id==='tr')return;mk(sec.id,h,on=>sec.classList.toggle('folded',on))});
+ const lh=document.getElementById('mlHead');if(lh)mk('mixlist',lh,on=>{$('#mixlist').hidden=on});
+ window.SUGF=()=>!!F.sug;document.addEventListener('click',e=>{const b=e.target.closest('[data-sugf]');if(!b)return;setF('sug',!F.sug);renderLib()})}
+$('#mselBtn').onclick=()=>{MSELON=!MSELON;if(MSELON){if(S.asel&&!MSEL.includes(S.asel))MSEL.push(S.asel);S.asel=null}else MSEL=[];mselUI();drawOv();if(MSELON)toast('Tap songs to select them, then drag one to move them all together. Ctrl- or Shift-click works too.')};
+$('#mselAfter').onclick=selectAfter;$('#mselCopy').onclick=copyGroup;$('#mselPaste').onclick=pasteGroup;
 $('#mselClr').onclick=()=>{MSEL=[];MSELON=false;mselUI();drawOv()};
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }
