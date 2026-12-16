@@ -563,8 +563,11 @@ function splitAt(k,p){
   snap();const n=JSON.parse(JSON.stringify(s));n.uid=uid();n.inBar=sb;n.entry=rel;n.tlen=0;n.split=true;n.vers=[];n.vcur=-1;n.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};
   for(const q of KEYS){const pts=s.lanes[q];if(!pts.length){n.lanes[q]=[];continue}const v=lv(pts,LN[q].d,rel);n.lanes[q]=[[0,v],...pts.filter(x=>x[0]>rel).map(x=>[x[0]-rel,x[1]])];s.lanes[q]=pts.filter(x=>x[0]<=rel)}
   n.loops=s.loops.filter(l=>l.at>=rel).map(l=>({at:l.at-rel,pat:l.pat}));s.loops=s.loops.filter(l=>l.at<rel);
-  n.end=s.end!=null?s.end-rel:null;s.end=rel;if(S.songs[k+1])S.songs[k+1].entry-=rel;
-  S.songs.splice(k+1,0,n);S.asel=n.uid;renderAll();changed();toast('Split '+s.name+' in two. Each part can be moved, trimmed or removed.');
+  n.end=s.end!=null?s.end-rel:null;s.end=rel;
+  // the new part goes after every song that already started before it; nobody moves in the mix
+  S.songs.forEach((x,j)=>{if(j>0&&x.tlen>0&&!x.outU)x.outU=S.songs[outOf(j)].uid});
+  const abs=starts(),P0=abs[k]+rel;let at=k+1;while(at<S.songs.length&&abs[at]<=P0+1e-6)at++;
+  const order=S.songs.slice();order.splice(at,0,n);const T=abs.slice();T.splice(at,0,P0);S.songs=order;S.songs.forEach((x,j)=>{x.entry=j?T[j]-T[j-1]:0});S.asel=n.uid;renderAll();changed();toast('Split '+s.name+' in two. Each part can be moved, trimmed or removed.');
 }
 function playAll(){if(tour){stop();return}const list=S.songs.map((x,k)=>k).filter(k=>k>0&&S.songs[k].tlen>0).map(k=>[Math.max(0,start(k)-8),start(k)+S.songs[k].tlen+8]);
   if(!list.length)return toast('Add at least two songs to the mix first.');if(live)stop(true);tour={list,i:0};S.play=list[0][0];$('#playAll').textContent='■ Stop';$('#tourPrev').hidden=$('#tourNext').hidden=false;toast('Transition 1 of '+list.length+'. Each plays with 8 bars either side.');play()}
@@ -613,7 +616,8 @@ function renderArr(){syncOuts();
   const parts=[];
   S.songs.forEach((s,k)=>{
     const r=recOf(k);
-    if(k>0&&s.split){parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span></div>`)}
+    if(k>0&&s.split&&!(s.tlen>0)){const po=pickOut(k),trip=k+1<S.songs.length&&po!==k-1&&st[k+1]<songQuietEnd(po)-0.5&&st[k+1]<songQuietEnd(k)-0.5;
+      parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span><button class="chip" data-tr="${k}">⇄ Make it a transition</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
     else if(k>0){const ka=keyOf(outOf(k)),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
       const trip=k+1<S.songs.length&&st[k+1]<songQuietEnd(outOf(k))-0.5&&st[k+1]<songQuietEnd(k)-0.5;
       parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
@@ -966,7 +970,7 @@ function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
-function openTrans(k,triple){if(!(k>0&&k<S.songs.length))return;S.sz=null;S.extra=[];
+function openTrans(k,triple){if(!(k>0&&k<S.songs.length))return;{const B=S.songs[k];if(!(B.tlen>0)){snap();B.tlen=8;B.outU=null;B.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};syncOuts();save()}}S.sz=null;S.extra=[];
   const ids=S.songs.map(s=>s.uid);if(triple&&!ids[k+1])triple=false;syncOuts();const o=outOf(k);S.sel=triple?[ids[o],ids[k],ids[k+1]]:[ids[o],ids[k]];S.pair=0;S.fine=false;
   setView('trans');fitView();S.play=start(k)-4;dirty=true;draw();window.scrollTo({top:0,behavior:'smooth'});
 }
