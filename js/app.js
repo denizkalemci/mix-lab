@@ -196,7 +196,7 @@ let NOISE=null;function schedFx(g,from,to,t0){const c=g.ctx,k2=spb();
 const overl=(k,a,b)=>{const g=segs(k);return g.length&&g[0].t0<b&&g[g.length-1].t1>a};
 
 // ---------- buffers: decode + key lock, small cache ----------
-const PB=new Map(),PEND=new Map();const PB_MAX=5;
+const PB=new Map(),PEND=new Map();const PB_MAX=5;const RKEEP=new Set(); // buffers an export needs right now: never dropped
 const ratio=k=>mBpm()/S.songs[k].bpm;
 // pitch P = (key lock ? 1 : tempo ratio) x semitone shift; the buffer is time-stretched by q = r/P and played at rate P, giving tempo r and pitch P
 const pitchOf=k=>{const s=S.songs[k];return(S.keyLock?1:ratio(k))*Math.pow(2,(s.semi||0)/12)};
@@ -229,7 +229,7 @@ function prep(k){
   PEND.set(key,p);return p;
 }
 function trimCache(){
-  const keep=new Set();const pos=livePos();
+  const keep=new Set(RKEEP);const pos=livePos();
   S.songs.forEach((s,k)=>{if(overl(k,pos-8,pos+64)||S.sel.includes(s.uid))keep.add(pkey(k))});
   (S.vox||[]).forEach(v=>{if(voxOver(v,pos-8,pos+64))keep.add(voxKey(v))});
   const es=[...PB.entries()].sort((a,b)=>a[1].used-b[1].used);
@@ -576,7 +576,7 @@ function cycleSec(k,bar){const r=recOf(k);if(!r)return;const lab=secOf(k),i=Math
   const ov=Object.assign({},r.secOv2||{});for(let q=a;q<=b;q++)ov[q]=nx;r.secOv2=ov;if(!r.demo)dbPut('songs',r);
   toast('Bars '+(+(a/2+1).toFixed(1))+'–'+(+((b+1)/2).toFixed(1))+' of '+S.songs[k].name+' marked as '+SECN[nx]+'. Tap again to change.')}
 function dropAt(k){const s=S.songs[k],lab=secOf(k);for(let i=0;i<lab.length;i++){if(lab[i]!=='drop'||(i>0&&lab[i-1]==='drop'))continue;const b=i/2;if(b<s.inBar)continue;return start(k)+(b-s.inBar)}return null}
-function renderArr(){
+function renderArr(){syncOuts();
   const st=starts();
   $('#mixTitle').textContent=S.songs.length?`Your mix · ${S.songs.length} songs · ${fmtT(mixEnd()*spb())}`:'Your mix';
   const parts=[];
@@ -584,7 +584,7 @@ function renderArr(){
     const r=recOf(k);
     if(k>0&&s.split){parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span></div>`)}
     else if(k>0){const ka=keyOf(outOf(k)),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
-      const trip=k+1<S.songs.length&&st[k+1]<songEnd(k-1);
+      const trip=k+1<S.songs.length&&st[k+1]<songQuietEnd(outOf(k))-0.5&&st[k+1]<songQuietEnd(k)-0.5;
       parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
     parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.lock?'on':''}" data-lock="${k}" aria-label="${s.lock?'Unlock':'Lock'} the position of ${esc(s.name)}" title="Lock its place in the mix">${s.lock?'🔒':'🔓'}</button><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
@@ -1338,11 +1338,14 @@ async function renderRange(from,to,onChunk,prog){
   for(let a=from;a<to;a+=CH){
     const b=Math.min(to,a+CH),r0=Math.max(from-PRE,a-PRE),len=Math.ceil((b-r0)*k2*sr);
     const need=S.songs.map((s,k)=>k).filter(k=>overl(k,r0,b));
-    for(const k of need)await prep(k);
+    // keep every buffer this chunk needs (the cache used to drop earlier ones while later ones were prepared, so songs went missing)
+    RKEEP.clear();need.forEach(k=>RKEEP.add(pkey(k)));(S.vox||[]).forEach(v=>{if(voxOver(v,r0,b+1))RKEEP.add(voxKey(v))});
+    for(let t=0;t<3;t++){for(const k of need)await prep(k);if(need.every(k=>playable(k)))break}
+    const miss=need.filter(k=>!playable(k));if(miss.length){RKEEP.clear();throw new Error('Could not load '+miss.map(k=>S.songs[k].name).join(', ')+'. Try again.')}
     const oc=new OfflineAudioContext(2,len,sr),g=graph(oc,true);
     for(const v of S.vox||[])if(voxOver(v,r0,b+1))await prepV(v);
     need.forEach(k=>schedSong(g,k,r0,b+1,0,1e9));schedFx(g,r0,b+1,0);schedSwell(g,r0,b+1,0);schedVox(g,r0,b+1,0,r0,1e9);
-    const out=await oc.startRendering();const skip=Math.round((a-r0)*k2*sr);
+    const out=await oc.startRendering();RKEEP.clear();const skip=Math.round((a-r0)*k2*sr);
     await onChunk([out.getChannelData(0).subarray(skip),out.getChannelData(1).subarray(skip)]);
     prog((b-from)/(to-from));
   }
@@ -1371,7 +1374,7 @@ async function exportMix(full){
     sv.onclick=async()=>{try{if(!dl)throw{code:'unavailable'};await dl.save({filename:name,data:blob});toast('Saved.')}catch(e){if(e&&e.code==='declined')return;const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()}};
     row.append(sv);res.append(row);pr(1);
     msg.textContent=`Done: ${(secs/60).toFixed(1)} min, ${(blob.size/1048576).toFixed(1)} MB. Listen here or save it.`;
-  }catch(e){msg.textContent='Export failed: '+(e.message||e)}
+  }catch(e){RKEEP.clear();msg.textContent='Export failed: '+(e.message||e)}
   $('#exT').disabled=$('#exF').disabled=false;
 }
 $('#exT').onclick=()=>exportMix(false);$('#exF').onclick=()=>exportMix(true);
