@@ -427,6 +427,21 @@ function trWin(){const k=curIn();if(k==null)return null;const a=start(k);return[
 // ---------- arrange view ----------
 const ovc=$('#ov'),oc=ovc.getContext('2d');const ORU=22;
 function ovRange(){const end=Math.max(16,mixEnd()+2);if(S.ova==null||S.ovb==null||S.ovb-S.ova<4)return[-1,end];return[S.ova,S.ovb]}
+// several songs selected in Arrange (not saved): drag one of them to move them all by the same number of bars
+let MSEL=[],MSELON=false;
+function mselUI(){const b=$('#mselBtn');if(!b)return;b.classList.toggle('on',MSELON);b.textContent=MSELON?(MSEL.length?'✓ '+MSEL.length+' selected · Done':'Tap songs to select · Done'):'☐ Select several';$('#mselClr').hidden=!MSEL.length}
+function moveGroup(d){const ix=S.songs.map((s,k)=>k).filter(k=>MSEL.includes(S.songs[k].uid));if(!ix.length||!d)return 0;
+  if(ix.some(k=>S.songs[k].lock)){toast('A locked song is selected. Unlock it to move the group.');return 0}
+  const st=starts();let lo=-Infinity,hi=Infinity;
+  ix.forEach(k=>{lo=Math.max(lo,-st[k]);if(k>0&&!ix.includes(k-1))lo=Math.max(lo,st[k-1]-st[k]);if(k===0)lo=Math.max(lo,0);if(k+1<S.songs.length&&!ix.includes(k+1))hi=Math.min(hi,st[k+1]-st[k])});
+  if(ix.includes(0))return 0;d=Math.max(lo,Math.min(hi,d));if(!d)return 0;
+  // transitions touching the group: generated rows are rebuilt; custom points on the other song stay with the right song
+  const aff=new Set();S.songs.forEach((s,m)=>{if(m>0&&s.tlen>0&&(ix.includes(m)!==ix.includes(outOf(m))))aff.add(m)});
+  const info=[...aff].map(m=>({m,ids:genIds(m),o:outOf(m),X:st[m],E:st[m]+S.songs[m].tlen}));info.forEach(q=>clearRows(q.m,q.ids));
+  info.forEach(q=>{const M=S.songs[q.m],A=S.songs[q.o],as=st[q.o],sh=ix.includes(q.m)?d:-d,inW=ab=>ab>=q.X-1e-6&&ab<=q.E+1e-6;
+    for(const id of TRK.filter(i=>M.tr[i]==='custom')){for(const ln of ROW[id].lanes){A.lanes[ln].forEach(p=>{if(inW(p[0]+as))p[0]+=sh});A.lanes[ln].sort((x,y)=>x[0]-y[0])}if(id==='loop')A.loops.forEach(l=>{if(inW(l.at+as))l.at+=sh})}});
+  const abs=st.map((v,k)=>ix.includes(k)?v+d:v);S.songs.forEach((s,k)=>{s.entry=k?Math.max(0,abs[k]-abs[k-1]):0});
+  info.forEach(q=>genRows(q.m,q.ids));return d}
 const aselK=()=>S.songs.findIndex(s=>s.uid===S.asel);
 // slots: each song goes in the first slot whose last song has gone quiet before it starts (so a song that keeps playing keeps its slot)
 function songQuietEnd(k){const s=S.songs[k],g=segs(k);if(!g.length)return start(k);let e=g[g.length-1].t1;const v=s.lanes.vol;if(v.length&&v[v.length-1][1]<0.01){let i=v.length-1;while(i>0&&v[i-1][1]<0.01)i--;e=Math.min(e,start(k)+v[i][0])}return e}
@@ -467,6 +482,7 @@ function drawOv(){
     oc.save();oc.beginPath();oc.rect(Math.max(0,x0),y,x1-Math.max(0,x0),lh-4);oc.clip();oc.font='600 12px Inter';const nm=(k+1)+'. '+s.name,nw=oc.measureText(nm).width;oc.fillStyle='rgba(12,14,19,.75)';oc.fillRect(Math.max(0,x0)+4,y+4,nw+8,17);oc.fillStyle=COLS[k%3];oc.fillText(nm,Math.max(0,x0)+8,y+17);oc.restore();
     for(const q of ['vol','low','filt']){const pts=s.lanes[q];if(!pts.length)continue;const L=LN[q],Y=v=>y+5+(1-(v-L.lo)/(L.hi-L.lo))*(lh-18);
       oc.save();oc.beginPath();oc.rect(x0,y,x1-x0,lh-4);oc.clip();oc.strokeStyle=L.c;oc.lineWidth=1.6;oc.beginPath();oc.moveTo(x0,Y(lv(pts,L.d,g[0].t0-st[k])));for(const[px,py]of lanePath(pts))oc.lineTo(X(px+st[k]),Y(py));oc.lineTo(x1,Y(lv(pts,L.d,g[g.length-1].t1-st[k])));oc.stroke();oc.restore()}
+    if(MSEL.includes(S.songs[k].uid)){oc.strokeStyle='#ffd166';oc.lineWidth=3;oc.setLineDash([6,4]);rr(oc,x0-2,y-2,x1-x0+4,lh,8);oc.stroke();oc.setLineDash([])}
     if(k===sk){oc.strokeStyle='#fff';oc.lineWidth=2;rr(oc,x0-2,y-2,x1-x0+4,lh,8);oc.stroke();oc.fillStyle='#fff';rr(oc,x0-5,y+lh/2-16,10,28,4);oc.fill();rr(oc,x1-5,y+lh/2-16,10,28,4);oc.fill()}
   });
   S.songs.forEach((s,k)=>{if(!k||!(s.tlen>0))return;const x0=X(st[k]),x1=X(st[k]+s.tlen);if(x1<0||x0>w)return;oc.fillStyle='rgba(255,255,255,.07)';rr(oc,x0,ORU,x1-x0,h-ORU-2,7);oc.fill();oc.strokeStyle='rgba(255,255,255,.75)';oc.lineWidth=1.5;oc.stroke();
@@ -494,7 +510,7 @@ ovc.addEventListener('pointerdown',e=>{
   const isSel=s.uid===S.asel;
   if(isSel&&Math.abs(x-x0)<14){snap();if(k>0)clearRows(k,genIds(k));od={trimL:true,k,t0:t,done:0,w,a,b};return}
   if(isSel&&Math.abs(x-x1)<14){snap();od={trimR:true,k,t0:t,end0:songEnd(k)-start(k),w,a,b};return}
-  od={body:true,k,x0:x,t0:t,e0:s.entry,tb,w,a,b};
+  od={body:true,k,x0:x,t0:t,e0:s.entry,tb,w,a,b,multi:MSEL.length>0&&MSEL.includes(s.uid)||(e.shiftKey||MSELON)};
 });
 ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+x/od.w*(od.b-od.a),q=e.shiftKey?0.25:1,d=Math.round((t-(od.t0??t))/q)*q;
   if(od.head){seekTo(looseT(t,od.a,od.b,od.w),true);return}
@@ -502,6 +518,8 @@ ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+
   if(od.ruler){const dx=x-od.x0;if(Math.abs(dx)>6||od.pan){od.pan=true;const ww=od.b-od.a;S.ova=od.a-dx/od.w*ww;S.ovb=S.ova+ww;drawOv()}return}
   if(od.trimL){const got=trimStart(od.k,d-od.done);od.done+=got;drawOv();toast(S.songs[od.k].name+' now starts from its bar '+(+S.songs[od.k].inBar.toFixed(2)));return}
   if(od.trimR){const s=S.songs[od.k];s.end=Math.max(4,od.end0+d);drawOv();toast(s.name+' ends after '+(+s.end.toFixed(2))+' bars');return}
+  if(od.body&&od.multi&&MSEL.includes(S.songs[od.k].uid)){if(!od.move&&Math.abs(x-od.x0)>6){od.move=true;snap();od.gd=0;od.g0=JSON.stringify(S.songs)}
+    if(od.move){const want=d;if(want!==od.gd){S.songs=JSON.parse(od.g0);const got=moveGroup(want);od.gd=want;drawOv();toast('Moved '+MSEL.length+' songs by '+(got>0?'+':'')+got+' bars')}}return}
   if(od.body){if(!od.move&&Math.abs(x-od.x0)>6){if(od.k===0)return;od.move=true;snap()}
     if(od.move){const tgt=Math.max(0,od.e0+d),B=S.songs[od.k];if(tgt!==B.entry)boxEdit(od.k,B=>{B.entry=tgt});drawOv();toast(B.name+' comes in at bar '+start(od.k))}}
 });
@@ -513,6 +531,7 @@ const oup=e=>{if(!od)return;const o=od;od=null;
   if(o.body&&o.move){changed();return}
   if(o.body||o.empty){
     if(o.tb>0&&(o.empty||o.body)){const[x]=ovLocal(e),t=o.a+x/o.w*(o.b-o.a);if(t>=start(o.tb)&&t<=start(o.tb)+S.songs[o.tb].tlen&&o.body&&S.songs[o.k].uid===S.asel){openTrans(o.tb);return}}
+    if(o.body&&o.multi){const u=S.songs[o.k].uid;MSEL=MSEL.includes(u)?MSEL.filter(x=>x!==u):MSEL.concat(u);mselUI();drawOv();return}
     if(o.body){S.asel=S.songs[o.k].uid;drawOv();toast('Selected '+S.songs[o.k].name+'. Drag its white edges to trim, or tap a box to edit that transition.')}
     else{S.asel=null;seekTo(looseT(o.t,o.a,o.b,o.w))}}
 };
@@ -750,6 +769,8 @@ $('#lenDn').onclick=()=>stepLen(-1);$('#lenUp').onclick=()=>stepLen(1);
 function stepLen(dir){const k=curIn();if(k==null)return;const B=S.songs[k];const nv=dir>0?(LADDER.find(v=>v>B.tlen)??B.tlen):([...LADDER].reverse().find(v=>v<B.tlen)??B.tlen);
   if(nv===B.tlen)return;snap();boxEdit(k,b=>{b.tlen=nv});fitView();changed()}
 // ---------- backup: every mix + your presets (+ optionally the song files) in one .mixlab file, to move between laptop and phone ----------
+// a safe file name: what the person typed, else the default; the extension is always added
+const fileName=(typed,def,ext)=>{let n=(typed||'').trim()||def;n=n.replace(/\.(mp3|mixlab)$/i,'').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,'-').replace(/\s+/g,' ').trim().slice(0,120)||'mix';return n+ext};
 async function saveBlob(blob,name){try{if(!dl)throw{code:'unavailable'};await dl.save({filename:name,data:blob});toast('Saved '+name+'.')}catch(e){if(e&&e.code==='declined')return;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}}
 async function backup(withSongs){
   await flushMix();const mixes=[];for(const m of MIXES){const str=await dbGet('kv','mix:'+m.id);if(str)mixes.push({id:m.id,name:m.name,data:str})}
@@ -759,7 +780,7 @@ async function backup(withSongs){
   const head=JSON.stringify({app:'mixlab',v:1,t:Date.now(),cur:S.mixId,mixes,mypresets:MYP,songs:recs,files:files.map(({f,...x})=>x)});
   const hb=new TextEncoder().encode(head),pre=new TextEncoder().encode('MIXLAB1\n'+hb.length+'\n');
   const blob=new Blob([pre,hb,...files.map(x=>x.f)],{type:'application/octet-stream'});
-  await saveBlob(blob,'mix-lab-backup-'+new Date().toISOString().slice(0,10)+(withSongs?'-with-songs':'')+'.mixlab');
+  await saveBlob(blob,fileName($('#bkName').value,'mix-lab-backup-'+new Date().toISOString().slice(0,10)+(withSongs?'-with-songs':''),'.mixlab'));
   $('#bkMsg').textContent=`Backup: ${mixes.length} mix${mixes.length===1?'':'es'}, ${MYP.length} preset${MYP.length===1?'':'s'}${withSongs?', '+files.length+' song files':''}, ${(blob.size/1048576).toFixed(1)} MB.`}
 async function restoreBackup(file){
   const msg=$('#bkMsg');msg.textContent='Reading backup…';
@@ -1367,7 +1388,7 @@ async function exportMix(full){
     const toI=(a,s,e)=>{const o=new Int16Array(e-s);for(let i=s;i<e;i++){const v=Math.max(-1,Math.min(1,a[i]));o[i-s]=v<0?v*32768:v*32767}return o};
     await renderRange(from,to,async([L,R])=>{const n=L.length;secs+=n/44100;for(let j=0;j<n;j+=1152){const e=Math.min(n,j+1152),m=enc.encodeBuffer(toI(L,j,e),toI(R,j,e));if(m.length)parts.push(new Uint8Array(m));if(j%(1152*200)===0)await wait()}},v=>{pr(v);msg.textContent='Rendering and encoding… '+Math.round(v*100)+'%'});
     const f=enc.flush();if(f.length)parts.push(new Uint8Array(f));
-    const blob=new Blob(parts,{type:'audio/mpeg'}),name=(full?'mix':'transition')+'-'+new Date().toISOString().slice(0,10)+'.mp3',url=URL.createObjectURL(blob);
+    const blob=new Blob(parts,{type:'audio/mpeg'}),name=fileName($('#exName').value,(S.mixName||'mix')+(full?'':' transition')+' '+new Date().toISOString().slice(0,10),'.mp3'),url=URL.createObjectURL(blob);
     const res=$('#exRes');res.innerHTML='';const au=document.createElement('audio');au.controls=true;au.src=url;res.append(au);
     const row=document.createElement('div');row.className='chips';row.style.marginTop='10px';
     const sv=document.createElement('button');sv.className='pri';sv.textContent='Save MP3';
@@ -1530,7 +1551,9 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
+window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,moveGroup,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
 $('#keyRep').onclick=()=>keyReport();
+$('#mselBtn').onclick=()=>{MSELON=!MSELON;if(!MSELON&&!MSEL.length){}mselUI();toast(MSELON?'Tap songs to select them, then drag one to move them all together.':'Selection kept: drag any selected song to move them all. Clear removes it.')};
+$('#mselClr').onclick=()=>{MSEL=[];MSELON=false;mselUI();drawOv()};
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }
