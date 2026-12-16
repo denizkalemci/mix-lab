@@ -288,7 +288,7 @@ function nextDrop(p){if(!AUTO)return null;let best=null;S.songs.forEach((s,k)=>{
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
-try{WK=new Worker('js/worker.js?v=7');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
+try{WK=new Worker('js/worker.js?v=8');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
 const work=(msg,tr,prog)=>new Promise((res,rej)=>{if(!WK)return rej(new Error('Analysis is not available in this browser'));const id=++wid;wcb.set(id,{res,rej,prog});WK.postMessage({...msg,id},tr||[])});
 async function analyzeBuf(b){
   const L=b.getChannelData(0).slice(),R=(b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)).slice();
@@ -297,6 +297,14 @@ async function analyzeBuf(b){
   return(await work({type:'analyze',sr:b.sampleRate,ch:[L,R],ds,dsr},[L.buffer,R.buffer,ds.buffer])).result;
 }
 
+// key report: detected key, the key set by hand (if any) and the song's pitch profile, to tune key detection
+async function keyReport(){const out=[],songs=[...LIB.values()].filter(r=>r.status==='ready'&&!r.demo);if(!songs.length)return toast('Add some songs first.');
+  let i=0;for(const r of songs){i++;toast('Reading keys '+i+' of '+songs.length+'…');let k=null;
+    try{const b=await decode(r.id);const dsr=11025,oc=new OfflineAudioContext(1,Math.ceil(b.duration*dsr),dsr),sN=oc.createBufferSource();sN.buffer=b;sN.connect(oc.destination);sN.start();const ds=(await oc.startRendering()).getChannelData(0);k=(await work({type:'key',ds,dsr},[ds.buffer])).result}catch(e){}
+    out.push({name:r.name,bpm:r.bpm,detected:r.key?.manual?(r.key.auto||null):r.key?.camelot||null,mine:r.key?.manual?r.key.camelot:null,now:k&&k.camelot,alt:k&&k.alt,ch:k&&k.ch,chB:k&&k.chB,chT:k&&k.chT})}
+  const txt='MIXLAB-KEYS '+JSON.stringify(out);let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(e){}
+  if(!ok){const bl=new Blob([txt],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='mixlab-keys.txt';a.click()}
+  const nm=out.filter(o=>o.mine).length;toast((ok?'Key report copied':'Key report saved as mixlab-keys.txt')+': '+out.length+' songs, '+nm+' set by hand. Paste or send it to Claude.')}
 // ---------- library ----------
 const LIB=new Map(),FILES=new Map(),DEC=new Map();let queue=[],busy=false;
 const songName=f=>f.name.replace(/\.[^.]+$/,'').replace(/_/g,' ');
@@ -1520,5 +1528,6 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
 window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin};
+$('#keyRep').onclick=()=>keyReport();
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }

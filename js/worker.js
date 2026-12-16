@@ -12,7 +12,7 @@ self.onmessage = (e) => {
       self.postMessage({ type: 'analyzed', id: m.id, result: { ...grid, key, lufs: loud.lufs, peak: loud.peak } },
         [grid.peaks.f.buffer, grid.peaks.l.buffer]);
     } else if (m.type === 'key') {
-      self.postMessage({ type: 'keyed', id: m.id, result: detectKey(m.ds, m.dsr) });
+      self.postMessage({ type: 'keyed', id: m.id, result: detectKey(m.ds, m.dsr, true) });
     } else if (m.type === 'stretch') {
       const out = wsola(m.ch, m.ratio, (p) => self.postMessage({ type: 'progress', id: m.id, p }));
       self.postMessage({ type: 'stretched', id: m.id, ch: out }, out.map((a) => a.buffer));
@@ -80,11 +80,13 @@ const MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3
 const KEY_VER = 1;
 const NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 function camelot(pc, minor) { const rel = minor ? (pc + 3) % 12 : pc; return ((rel * 7 + 7) % 12 + 1) + (minor ? 'A' : 'B'); }
-function detectKey(x, sr) {
+const nrm = (a) => { let m = 0; for (const v of a) m = Math.max(m, v); return Array.from(a, (v) => +(v / (m || 1)).toFixed(4)); };
+function detectKey(x, sr, extra) {
   const N = 4096, hop = 2048, win = new Float32Array(N);
   for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
   const bins = []; for (let k = 1; k < N / 2; k++) { const f = k * sr / N; if (f < 55 || f > 2000) continue; bins.push([k, ((Math.round(12 * Math.log2(f / 440)) + 9) % 12 + 12) % 12]); }
   const chroma = new Float64Array(12), re = new Float64Array(N), im = new Float64Array(N);
+  const chB = new Float64Array(12), chT = new Float64Array(12);
   for (let s = 0; s + N <= x.length; s += hop) {
     for (let i = 0; i < N; i++) { re[i] = x[s + i] * win[i]; im[i] = 0; }
     fft(re, im);
@@ -92,6 +94,10 @@ function detectKey(x, sr) {
     for (const [k, pc] of bins) fr[pc] += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
     let mx = 0; for (const v of fr) mx = Math.max(mx, v);
     if (mx > 1e-6) for (let p = 0; p < 12; p++) chroma[p] += fr[p] / mx;
+    if (extra) { const fb = new Float64Array(12), ft = new Float64Array(12);
+      for (const [k, pc] of bins) { const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]), f = k * sr / N; if (f < 220) fb[pc] += m; else ft[pc] += m; }
+      let mb = 0, mt = 0; for (let p = 0; p < 12; p++) { mb = Math.max(mb, fb[p]); mt = Math.max(mt, ft[p]); }
+      for (let p = 0; p < 12; p++) { if (mb > 1e-6) chB[p] += fb[p] / mb; if (mt > 1e-6) chT[p] += ft[p] / mt; } }
   }
   const corr = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12; let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; } return n / Math.sqrt(da * db || 1); };
   const scores = [];
@@ -102,7 +108,8 @@ function detectKey(x, sr) {
   scores.sort((a, b) => b.s - a.s);
   const b = scores[0];
   return { camelot: camelot(b.pc, b.minor), name: NAMES[b.pc] + (b.minor ? ' minor' : ' major'), conf: Math.max(0, Math.min(1, (b.s - scores[1].s) / 0.12)), v: KEY_VER,
-    alt: scores.slice(1, 3).map((x) => camelot(x.pc, x.minor)) };
+    alt: scores.slice(1, 3).map((x) => camelot(x.pc, x.minor)),
+    ...(extra ? { ch: nrm(chroma), chB: nrm(chB), chT: nrm(chT) } : {}) };
 }
 
 // ---------- Loudness (ITU BS.1770 integrated LUFS) ----------
