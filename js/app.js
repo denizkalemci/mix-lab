@@ -476,7 +476,7 @@ function syncOuts(){let ch=false;for(let k=1;k<S.songs.length;k++){const B=S.son
   if(ch&&S.view==='trans'){const ix=selIdx();if(ix.length>=2){const o=outOf(ix[1]);if(o>=0&&ix[0]!==o){S.sel[0]=S.songs[o].uid;S.extra=(S.extra||[]).filter(u=>u!==S.sel[0])}}}
   return ch}
 function slots(){const ends=[],of=[];S.songs.forEach((s,k)=>{const st=start(k);let i=ends.findIndex(e=>e<=st+1e-6);if(i<0){i=ends.length;ends.push(0)}of.push(i);ends[i]=songQuietEnd(k)});return{of,n:Math.max(3,ends.length)}}
-function drawOv(){
+function drawOv(){if(typeof ovSbU==='function')ovSbU();
   if(S.view!=='arrange')return;{const want=Math.max(190,ORU+slots().n*56+8);if(Math.abs(ovc.clientHeight-want)>1)ovc.style.height=want+'px'}const w=ovc.clientWidth,h=ovc.clientHeight;if(!w)return;const dp=window.devicePixelRatio||1;ovc.width=w*dp;ovc.height=h*dp;oc.setTransform(dp,0,0,dp,0,0);
   oc.fillStyle='#0f1219';oc.fillRect(0,0,w,h);
   const[a,b]=ovRange(),X=t=>(t-a)/(b-a)*w,st=starts(),SL=slots(),lh=(h-ORU-4)/SL.n,sk=aselK();
@@ -1115,7 +1115,7 @@ function draw(){
     const lines=['bar '+(+t.toFixed(2))];if(k!=null){const s2=S.songs[k],cur=lv(s2.lanes[S.lane],L.d,t-start(k));lines.push('pointer: '+fmtV(S.lane,vOf(r,HOV.y)));lines.push('line now: '+fmtV(S.lane,cur))}
     cx.font='600 11px Inter';const tw=Math.max(...lines.map(l=>cx.measureText(l).width))+12,bx=hx+tw+14>W?hx-tw-8:hx+8,by=Math.max(RU+4,Math.min(H-lines.length*15-10,HOV.y-lines.length*15-8));
     cx.fillStyle='rgba(12,14,19,.88)';cx.fillRect(bx,by,tw,lines.length*15+8);cx.fillStyle='#fff';lines.forEach((l,i)=>cx.fillText(l,bx+6,by+16+i*15))}
-  posText(p);drawMini();
+  posText(p);drawMini();if(typeof trSbU==='function')trSbU();
   const w=trWin(),bp=$('#trPlay');if(w&&!S.fine){const cxp=(xOf(w[0])+xOf(w[1]))/2;bp.hidden=cxp<24||cxp>W-24;bp.style.left=(cxp-26)+'px';bp.style.top=((RU+H)/2-26)+'px';bp.textContent=live?'■':'▶';bp.setAttribute('aria-label',live?'Stop':'Play the transition on a loop')}else bp.hidden=true;
 }
 function fitView(){const w=trWin();if(!w)return;const ix=selIdx();
@@ -1583,6 +1583,16 @@ document.addEventListener('keydown',e=>{
 });
 window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
 $('#keyRep').onclick=()=>keyReport();
+// scrollbars under Arrange and Transitions: drag the thumb (or tap the track) to move left and right when zoomed in
+function hsb(el,get,set){const th=el.firstElementChild;let dr=null;
+  const upd=()=>{const[lo,hi,a,b]=get(),tw=hi-lo||1,l=Math.max(0,(a-lo)/tw),w=Math.min(1,(b-a)/tw);th.style.left=(l*100)+'%';th.style.width=(w*100)+'%';el.classList.toggle('full',w>=0.999)};
+  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);const r=el.getBoundingClientRect(),[lo,hi,a,b]=get(),tw=hi-lo,px=(e.clientX-r.left)/r.width*tw+lo;
+    if(e.target!==th){const w=b-a;set(px-w/2,px+w/2)}const[,,a2]=get();dr={x0:e.clientX,a0:a2,tw,rw:r.width}});
+  el.addEventListener('pointermove',e=>{if(!dr)return;const[,,a,b]=get(),w=b-a,na=dr.a0+(e.clientX-dr.x0)/dr.rw*dr.tw;set(na,na+w)});
+  const end=()=>{dr=null};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);return upd}
+var ovSbU=hsb($('#ovSb'),()=>{const[a,b]=ovRange(),end=Math.max(16,mixEnd()+2);return[Math.min(-1,a),Math.max(end,b),a,b]},(a,b)=>{const end=Math.max(16,mixEnd()+2),w=b-a;a=Math.max(-1,Math.min(end-w,a));S.ova=a;S.ovb=a+w;drawOv()});
+const trLim=()=>{if(!S.fine&&S.sz){const w=trWin();if(w)return baseWin(w)}return[Math.min(0,S.va),Math.max(mixEnd()+4,S.vb)]};
+var trSbU=hsb($('#trSb'),()=>{const[lo,hi]=trLim();return[Math.min(lo,S.va),Math.max(hi,S.vb),S.va,S.vb]},(a,b)=>{const[lo,hi]=trLim(),w=b-a;a=Math.max(lo,Math.min(hi-w,a));S.va=a;S.vb=a+w;if(!S.fine&&S.sz)clampSz();dirty=true;draw()});
 // snap size for moving and sliding songs: auto (by zoom), a fixed step, or off (free). Shift always gives a beat in auto.
 const snapQ=(e,auto)=>{const v=S.snap??'auto';if(v==='auto')return e.shiftKey?0.25:auto;return +v};
 document.querySelectorAll('.snapSel').forEach(sel=>{sel.value=String(S.snap??'auto');sel.onchange=()=>{S.snap=sel.value==='auto'?'auto':+sel.value;document.querySelectorAll('.snapSel').forEach(o=>o.value=sel.value);save();toast(S.snap==='auto'?'Snap follows the zoom.':S.snap?'Songs now move in steps of '+S.snap+' bar.':'Snap off: songs move freely.')}});
