@@ -524,7 +524,7 @@ ovc.addEventListener('pointerdown',e=>{
   if(isSel&&Math.abs(x-x1)<14){snap();od={trimR:true,k,t0:t,end0:songEnd(k)-start(k),w,a,b};return}
   od={body:true,k,x0:x,t0:t,e0:s.entry,tb,w,a,b,multi:MSELON||e.shiftKey||e.ctrlKey||e.metaKey,mod:e.shiftKey||e.ctrlKey||e.metaKey};
 });
-ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+x/od.w*(od.b-od.a),q=e.shiftKey?0.25:1,d=Math.round((t-(od.t0??t))/q)*q;
+ovc.addEventListener('pointermove',e=>{if(!od)return;const[x]=ovLocal(e),t=od.a+x/od.w*(od.b-od.a),q=snapQ(e,1),d=q?Math.round((t-(od.t0??t))/q)*q:+(t-(od.t0??t)).toFixed(4);
   if(od.head){seekTo(looseT(t,od.a,od.b,od.w),true);return}
   if(od.empty){const dx=x-od.x0;if(Math.abs(dx)>6||od.pan){od.pan=true;const ww=od.b-od.a;S.ova=od.a-dx/od.w*ww;S.ovb=S.ova+ww;drawOv()}return}
   if(od.ruler){const dx=x-od.x0;if(Math.abs(dx)>6||od.pan){od.pan=true;const ww=od.b-od.a;S.ova=od.a-dx/od.w*ww;S.ovb=S.ova+ww;drawOv()}return}
@@ -1232,7 +1232,7 @@ cv.addEventListener('pointermove',e=>{
     drag.moved=true;sortL(k);showSel();dirty=true;draw();return}
   if(drag.tap){const dx=x-drag.x0;
     if(!drag.move&&Math.abs(dx)>8){drag.move=true;snap()}
-    if(drag.move){const bp=(drag.vb-drag.va)/W*24,qq=e.shiftKey?0.25:bp<0.4?0.25:bp<0.8?0.5:1;const d=Math.round(((x-drag.x0)/W*(drag.vb-drag.va))/qq)*qq;slide(drag,d);dirty=true;draw()}}
+    if(drag.move){const bp=(drag.vb-drag.va)/W*24,qq=snapQ(e,bp<0.4?0.25:bp<0.8?0.5:1),raw=(x-drag.x0)/W*(drag.vb-drag.va);const d=qq?Math.round(raw/qq)*qq:+raw.toFixed(4);slide(drag,d);dirty=true;draw()}}
 });
 const up=e=>{
   ptrs.delete(e.pointerId);if(!drag)return;
@@ -1583,6 +1583,9 @@ document.addEventListener('keydown',e=>{
 });
 window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
 $('#keyRep').onclick=()=>keyReport();
+// snap size for moving and sliding songs: auto (by zoom), a fixed step, or off (free). Shift always gives a beat in auto.
+const snapQ=(e,auto)=>{const v=S.snap??'auto';if(v==='auto')return e.shiftKey?0.25:auto;return +v};
+document.querySelectorAll('.snapSel').forEach(sel=>{sel.value=String(S.snap??'auto');sel.onchange=()=>{S.snap=sel.value==='auto'?'auto':+sel.value;document.querySelectorAll('.snapSel').forEach(o=>o.value=sel.value);save();toast(S.snap==='auto'?'Snap follows the zoom.':S.snap?'Songs now move in steps of '+S.snap+' bar.':'Snap off: songs move freely.')}});
 // hide/show whole sections and the song list (remembered on this device)
 {const FK='mixlab_fold';let F={};try{F=JSON.parse(localStorage.getItem(FK)||'{}')}catch(e){}
  const setF=(id,on)=>{F[id]=on;try{localStorage.setItem(FK,JSON.stringify(F))}catch(e){}};
