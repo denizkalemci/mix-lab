@@ -58,7 +58,7 @@ input[type=file]{display:none}
 .item .t{flex:1;min-width:0}
 .item .t div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .m{font-size:12px;color:var(--mute)}
-.mrow{border-left:4px solid var(--sc)}
+.mrow{border-left:4px solid var(--sc)}.mrow.msel{outline:2px dashed #ffd166;outline-offset:-2px}
 section.folded>:not(h2){display:none!important}.fold{margin-left:10px;vertical-align:middle;font-size:12px}
 .mrow.dragging{opacity:.6;outline:2px dashed var(--mute)}
 .mvol{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-right:4px}.mvol input{width:90px}.mvol span{min-width:48px;text-align:right}@media(max-width:600px){.mvol input{width:60px}.mvol span{display:none}}
@@ -139,7 +139,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
     <button class="sm" id="aSplit" disabled>✂ Split at playhead</button><button class="sm" id="aTrim" disabled>Trim end</button><button class="sm" id="aLoop">⟳ Sample loop</button><button class="sm" id="aNote">+ Note at playhead</button><button class="sm" id="mselBtn">☐ Select several</button><button class="sm" id="mselClr" hidden>Clear selection</button><button class="sm" id="mselAfter" title="Select the tapped song and every song after it">⇥ Select all after</button><button class="sm" id="mselCopy" hidden>⧉ Copy selected</button><button class="sm" id="mselPaste" hidden>⎘ Paste at playhead</button><button class="sm" id="aDrop" data-auto="1" disabled>Jump to drop</button><button class="sm" id="aRm" disabled>Remove</button></div>
   <p class="hint">Tap a song to select it, then drag its white edges to set where it starts and ends, or drag it to slide it (other songs stay where they are). Tap a box to edit that transition.</p>
   <div class="chips" id="marks" style="margin:0 0 8px"></div>
-  <div class="tools" id="mlHead" style="margin:6px 0"><b class="grow">Songs in this mix</b></div>
+  <div class="tools" id="mlHead" style="margin:6px 0"><b class="grow">Songs in this mix <span class="hint" id="mlCnt" style="margin:0;font-weight:400"></span></b><button class="sm" id="mlTop" hidden>⤒ Move to top</button><button class="sm" id="mlBot" hidden>⤓ Move to bottom</button></div>
   <div class="list" id="mixlist"></div>
   <div id="voxsec" hidden style="margin-top:12px"><h3 style="margin:0 0 4px">Layers: vocals and loops</h3><p class="hint" style="margin:0 0 6px">Acapellas play on top of the mix, stretched to the mix BPM without changing their pitch. Type the BPM the acapella was made at, set where it starts, then nudge the timing until it sits on the beat. Add more with 🎤 in Your songs.</p><div class="list" id="voxlist"></div></div>
   <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
@@ -232,7 +232,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <section id="out">
   <h2>Export</h2>
   <div class="tools" style="margin-bottom:8px"><label class="hint" style="margin:0" for="exName">File name</label><input type="text" id="exName" placeholder="mix name and date" style="max-width:260px"></div><div class="chips"><button id="exF" class="pri">Whole mix (MP3)</button><button id="exT">Open transition only (MP3)</button><button id="exList">Copy tracklist</button></div>
-  <textarea id="tlOut" hidden readonly aria-label="Tracklist" style="width:100%;min-height:120px;margin-top:8px;font:14px Inter,sans-serif;color:#e9edf4;background:#0f1219;border:1px solid #303850;border-radius:10px;padding:8px"></textarea>
+  <div class="tools" id="tlTools" hidden style="margin-top:8px"><button class="sm" id="tlCopy">⧉ Copy tracklist</button></div><textarea id="tlOut" hidden readonly aria-label="Tracklist" style="width:100%;min-height:120px;margin-top:8px;font:14px Inter,sans-serif;color:#e9edf4;background:#0f1219;border:1px solid #303850;border-radius:10px;padding:8px"></textarea>
   <div class="bar"><i id="prog"></i></div>
   <p class="hint" id="exMsg">Renders the mix offline, piece by piece, into one MP3 you can play anywhere, screen off included.</p>
   <div id="exRes"></div>
@@ -245,7 +245,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <canvas id="vidPrev" width="640" height="360" style="width:100%;max-width:640px;aspect-ratio:16/9;border-radius:12px;background:#05060a;display:block"></canvas>
   <div class="tools" style="margin-top:8px"><label class="hint" style="margin:0" for="vidStyle">Style</label><select id="vidStyle" style="width:auto"><option value="pulse">Pulse</option><option value="tunnel">Tunnel</option></select>
   <label class="hint" style="margin:0" for="vidQ">Size</label><select id="vidQ" style="width:auto"><option value="1080">1080p (1920×1080)</option><option value="720">720p (faster, smaller)</option></select>
-  <label class="hint" style="margin:0"><input type="checkbox" id="vidTitles"> Song titles</label>
+  <label class="hint" style="margin:0" for="vidInt">Intensity</label><input type="range" id="vidInt" min="0" max="100" value="50" style="width:120px"><label class="hint" style="margin:0"><input type="checkbox" id="vidTitles"> Song titles</label>
   <button class="pri" id="vidGo">Make video (MP4)</button></div>
   <div class="bar"><i id="vidProg"></i></div>
   <p class="hint" id="vidMsg">Takes a few minutes for a long mix. Chrome and Edge ask where to save, then write the file as it goes.</p>
@@ -263,9 +263,9 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=31"></script>
+<script src="js/app.js?v=32"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
-<script src="js/video.js?v=2" defer></script>
+<script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=2"></script>
 <script>try{if(window.top===window&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}</script>
 </body>

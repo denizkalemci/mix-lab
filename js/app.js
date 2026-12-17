@@ -441,7 +441,7 @@ function pasteGroup(){if(!GCLIP)return;snap();const at=Math.max(0,Math.round(liv
   S.songs=all.map(a=>a.s);S.songs.forEach((s,k)=>{s.entry=k?Math.max(0,all[k].t-all[k-1].t):0});
   add.forEach(a=>{const k=S.songs.indexOf(a.s);if(k>0&&!a.s.outU){genRows(k,genIds(k));for(const q of KEYS){const seen=new Set();a.s.lanes[q]=a.s.lanes[q].filter(p=>{const key=p[0]+':'+p[1];if(seen.has(key))return false;seen.add(key);return true})}}});
   MSEL=add.map(a=>a.s.uid);MSELON=true;S.asel=null;fixSel();mselUI();renderAll();changed();toast('Pasted '+add.length+' song'+(add.length>1?'s':'')+' at bar '+at+'. They are selected, so you can drag them into place.')}
-function mselUI(){const b=$('#mselBtn');if(!b)return;$('#mselCopy').hidden=!MSEL.length;$('#mselPaste').hidden=!GCLIP;b.classList.toggle('on',MSELON);b.textContent=MSELON?(MSEL.length?'✓ '+MSEL.length+' selected · Done':'Tap songs to select · Done'):'☐ Select several';$('#mselClr').hidden=!MSEL.length}
+function mselUI(){const b=$('#mselBtn');if(!b)return;{const lt=$('#mlTop');if(lt){lt.hidden=$('#mlBot').hidden=!MSEL.length;$('#mlCnt').textContent=MSEL.length?MSEL.length+' selected':''}}$('#mselCopy').hidden=!MSEL.length;$('#mselPaste').hidden=!GCLIP;b.classList.toggle('on',MSELON);b.textContent=MSELON?(MSEL.length?'✓ '+MSEL.length+' selected · Done':'Tap songs to select · Done'):'☐ Select several';$('#mselClr').hidden=!MSEL.length}
 function moveGroup(d){const ix=S.songs.map((s,k)=>k).filter(k=>MSEL.includes(S.songs[k].uid));if(!ix.length||!d)return 0;
   if(ix.some(k=>S.songs[k].lock)){toast('A locked song is selected. Unlock it to move the group.');return 0}
   const st=starts();let lo=-Infinity,hi=Infinity;
@@ -621,7 +621,7 @@ function renderArr(){syncOuts();
     else if(k>0){const ka=keyOf(outOf(k)),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
       const trip=k+1<S.songs.length&&st[k+1]<songQuietEnd(outOf(k))-0.5&&st[k+1]<songQuietEnd(k)-0.5;
       parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
-    parts.push(`<div class="item mrow" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.lock?'on':''}" data-lock="${k}" aria-label="${s.lock?'Unlock':'Lock'} the position of ${esc(s.name)}" title="Lock its place in the mix">${s.lock?'🔒':'🔓'}</button><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
+    parts.push(`<div class="item mrow${MSEL.includes(s.uid)?' msel':''}" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.lock?'on':''}" data-lock="${k}" aria-label="${s.lock?'Unlock':'Lock'} the position of ${esc(s.name)}" title="Lock its place in the mix">${s.lock?'🔒':'🔓'}</button><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
   $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below, or try the demo mix.</p>';
 }
@@ -695,6 +695,9 @@ function reorderKeep(fn,mv){const abs=Object.fromEntries(S.songs.map((s,k)=>[s.u
   if(k>0){M.outU=null;const m=S.trMem[pairKey(k)];if(m&&m.d){const d=JSON.parse(JSON.stringify(m.d));d.entry=M.entry;trApply(k,d)}else{M.tlen=M.tlen>0?M.tlen:16;M.split=false;M.customSave=M.dropSave=M.dpick=null;M.vers=[];M.vcur=-1;M.lmode=null;M.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'open')}}
   return true}
 $('#mixlist').addEventListener('click',e=>{
+  if(!e.target.closest('button,input,label,[data-h]')){const r=e.target.closest('.mrow');if(r&&(e.ctrlKey||e.metaKey||e.shiftKey||MSELON)){const u=S.songs[+r.dataset.k].uid;
+    if(e.shiftKey&&MSEL.length){const ks=MSEL.map(x=>S.songs.findIndex(q=>q.uid===x)),a=Math.min(...ks,+r.dataset.k),b=Math.max(...ks,+r.dataset.k);MSEL=S.songs.slice(a,b+1).map(q=>q.uid)}
+    else MSEL=MSEL.includes(u)?MSEL.filter(x=>x!==u):MSEL.concat(u);MSELON=MSEL.length>0;S.asel=null;mselUI();renderArr();drawOv();return}}
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.lock){const s2=S.songs[+d.lock];snap();s2.lock=!s2.lock;changed();return toast(s2.lock?s2.name+' is locked: it stays at bar '+start(+d.lock)+' of the mix.':s2.name+' unlocked.')}
   if(d.ins){const k=+d.ins;INSAT=INSAT===k?null:k;renderArr();if(INSAT!=null){toast('Now tap + Add on a song in Your songs: it goes in as song '+(k+1)+'.');document.getElementById('lib')?.scrollIntoView({behavior:'smooth',block:'start'})}return}
@@ -851,7 +854,8 @@ $('#cpAll').onclick=()=>{const b=$('#cpAll');if(b.dataset.sure!=='1'){b.dataset.
     const btn=dx<0?$('#trNext'):$('#trPrev');if(!btn.disabled){btn.click();toast(dx<0?'Next transition':'Previous transition')}},{passive:true})}
 // ---------- tracklist with times ----------
 function tracklist(){const st=starts(),sp=spb();return S.songs.map((s,k)=>{if(k&&s.split&&S.songs[k-1].songId===s.songId)return null;const t=k?st[k]+Math.min(s.tlen||0,16)/2:0;return fmtT(t*sp)+'  '+s.name}).filter(Boolean).join('\n')}
-$('#exList').onclick=async()=>{const txt=(S.mixName?S.mixName+'\n\n':'')+tracklist();$('#tlOut').hidden=false;$('#tlOut').value=txt;
+$('#tlCopy').onclick=async()=>{const txt=$('#tlOut').value;try{await navigator.clipboard.writeText(txt);toast('Tracklist copied.')}catch(e){$('#tlOut').select();document.execCommand&&document.execCommand('copy');toast('Tracklist selected: press Ctrl+C if it did not copy.')}};
+$('#exList').onclick=async()=>{const txt=(S.mixName?S.mixName+'\n\n':'')+tracklist();$('#tlOut').hidden=false;$('#tlTools').hidden=false;$('#tlOut').value=txt;
   try{await navigator.clipboard.writeText(txt);toast('Tracklist copied.')}catch(e){$('#tlOut').select();toast('Tracklist below: select and copy it.')}};
 // ---------- energy curve: per bar, each song's bass+mids energy x its volume line, summed ----------
 const SE={};function songE(k){const r=recOf(k),s=S.songs[k];if(!r||!r.pf)return[];const key=r.id+'@'+s.bpm+'@'+s.offset;if(SE[r.id]&&SE[r.id].key===key)return SE[r.id].v;
@@ -1105,6 +1109,12 @@ function draw(){
   cx.setTransform(dpr,0,0,dpr,0,0);const p=livePos(),x=xOf(p);
   cx.fillStyle='#2fe08a';cx.fillRect(x-1,0,2,H);cx.beginPath();cx.moveTo(x-6,0);cx.lineTo(x+6,0);cx.lineTo(x,8);cx.fill();
   if(guide!=null){const gx=xOf(guide);cx.strokeStyle='#ffffff';cx.lineWidth=1.5;cx.setLineDash([6,5]);cx.beginPath();cx.moveTo(gx,RU);cx.lineTo(gx,H);cx.stroke();cx.setLineDash([]);cx.fillStyle='#fff';cx.font='700 11px Inter';cx.fillText('lined up · bar '+(+guide.toFixed(2)),gx+5,RU+14)}
+  if(HOV&&S.fine&&S.lane!=='loops'&&HOV.y>RU){const hx=HOV.x,t=tOf(hx),r=rowAt(HOV.y),k=kOfRow(r),L=LN[S.lane];
+    cx.strokeStyle='rgba(255,255,255,.75)';cx.lineWidth=1;cx.setLineDash([3,3]);cx.beginPath();cx.moveTo(hx,RU);cx.lineTo(hx,H);cx.stroke();
+    if(k!=null){const{y0,h}=rowG(r);cx.beginPath();cx.moveTo(0,HOV.y);cx.lineTo(W,HOV.y);cx.stroke()}cx.setLineDash([]);
+    const lines=['bar '+(+t.toFixed(2))];if(k!=null){const s2=S.songs[k],cur=lv(s2.lanes[S.lane],L.d,t-start(k));lines.push('pointer: '+fmtV(S.lane,vOf(r,HOV.y)));lines.push('line now: '+fmtV(S.lane,cur))}
+    cx.font='600 11px Inter';const tw=Math.max(...lines.map(l=>cx.measureText(l).width))+12,bx=hx+tw+14>W?hx-tw-8:hx+8,by=Math.max(RU+4,Math.min(H-lines.length*15-10,HOV.y-lines.length*15-8));
+    cx.fillStyle='rgba(12,14,19,.88)';cx.fillRect(bx,by,tw,lines.length*15+8);cx.fillStyle='#fff';lines.forEach((l,i)=>cx.fillText(l,bx+6,by+16+i*15))}
   posText(p);drawMini();
   const w=trWin(),bp=$('#trPlay');if(w&&!S.fine){const cxp=(xOf(w[0])+xOf(w[1]))/2;bp.hidden=cxp<24||cxp>W-24;bp.style.left=(cxp-26)+'px';bp.style.top=((RU+H)/2-26)+'px';bp.textContent=live?'■':'▶';bp.setAttribute('aria-label',live?'Stop':'Play the transition on a loop')}else bp.hidden=true;
 }
@@ -1196,6 +1206,9 @@ cv.addEventListener('pointerdown',e=>{
   drag=Object.assign({tap:true,simple:true},base);
 });
 const ix1=()=>selIdx()[1];
+let HOV=null; // fine-tune guide: a vertical line at the pointer with the exact time and values
+cv.addEventListener('pointermove',e=>{if(!S.fine||S.lane==='loops'){if(HOV){HOV=null;draw()}return}const[x,y]=local(e);HOV={x,y};if(!drag)draw()});
+cv.addEventListener('pointerleave',()=>{if(HOV){HOV=null;draw()}});
 cv.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)||!drag)return;const[x,y]=local(e);ptrs.set(e.pointerId,{x,y});
   if(drag.pinch){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()];const q=drag.d0/(Math.abs(a.x-b.x)||1);const w=Math.max(2,Math.min(600,(drag.vb-drag.va)*q));const f=(drag.cx-drag.va)/(drag.vb-drag.va);S.va=drag.cx-f*w;S.vb=S.va+w;if(!S.fine)return clampSz();dirty=true;draw();return}
@@ -1251,11 +1264,12 @@ function addPt(k,r,x,v){
   selRow=r;sortL(k);markCustom(S.lane);showSel();changed();
 }
 function delPt(k,pt,quiet){const pts=S.songs[k].lanes[S.lane];const i=pts.indexOf(pt);if(i>=0)pts.splice(i,1);if(quiet)return;markCustom(S.lane);selPt=null;showSel();changed()}
+function fmtV(q,v){return q==='vol'?Math.round(v*100)+'%':q==='filt'?(Math.abs(v)<0.02?'off':v<0?'low-pass '+Math.round(-v*100)+'%':'high-pass '+Math.round(v*100)+'%'):['low','mid','high'].includes(q)?(eqdb(v)>-0.5?'0 dB':(eqdb(v)<-59?'off':eqdb(v).toFixed(1)+' dB')):Math.round(v*100)+'%'}
 function showSel(){
   const el=$('#sel');$('#delpt').disabled=!selPt;$('#curve').disabled=!selPt||S.lane==='loops';$('#curve').value=(selPt&&selPt[2])||'';
   if(!selPt||S.lane==='loops'||!S.fine){el.textContent='';return}
   const k=kOfRow(selRow),L=LN[S.lane],v=selPt[1];
-  const txt=S.lane==='vol'?Math.round(v*100)+'%':S.lane==='filt'?(Math.abs(v)<0.02?'off':v<0?'low-pass '+Math.round(-v*100)+'%':'high-pass '+Math.round(v*100)+'%'):['low','mid','high'].includes(S.lane)?(eqdb(v)>-0.5?'0 dB':Math.round(eqdb(v))+' dB'):Math.round(v*100)+'%';
+  const txt=fmtV(S.lane,v);
   el.textContent=(S.songs[k]?S.songs[k].name+' · ':'')+L.n+' point at bar '+(+(selPt[0]+start(k)).toFixed(3))+' → '+txt;
 }
 $('#delpt').onclick=()=>{if(!selPt)return;const k=kOfRow(selRow);snap();const tw=twinOf(S.songs[k].lanes[S.lane],selPt);if(tw)delPt(k,tw,true);delPt(k,selPt)};
@@ -1577,7 +1591,10 @@ $('#keyRep').onclick=()=>keyReport();
  const lh=document.getElementById('mlHead');if(lh)mk('mixlist',lh,on=>{$('#mixlist').hidden=on});
  window.SUGF=()=>!!F.sug;document.addEventListener('click',e=>{const b=e.target.closest('[data-sugf]');if(!b)return;setF('sug',!F.sug);renderLib()})}
 $('#mselBtn').onclick=()=>{MSELON=!MSELON;if(MSELON){if(S.asel&&!MSEL.includes(S.asel))MSEL.push(S.asel);S.asel=null}else MSEL=[];mselUI();drawOv();if(MSELON)toast('Tap songs to select them, then drag one to move them all together. Ctrl- or Shift-click works too.')};
-$('#mselAfter').onclick=selectAfter;$('#mselCopy').onclick=copyGroup;$('#mselPaste').onclick=pasteGroup;
+$('#mselAfter').onclick=selectAfter;
+// move the selected songs to the top or bottom of the list (their transitions are set up again for the new order)
+function moveSel(top){const sel=S.songs.filter(s=>MSEL.includes(s.uid));if(!sel.length)return;snap();reorder(()=>{const rest=S.songs.filter(s=>!MSEL.includes(s.uid));S.songs=top?sel.concat(rest):rest.concat(sel)});fixSel();renderAll();changed();toast('Moved '+sel.length+' song'+(sel.length>1?'s':'')+' to the '+(top?'top':'bottom')+'.')}
+$('#mlTop').onclick=()=>moveSel(true);$('#mlBot').onclick=()=>moveSel(false);$('#mselCopy').onclick=copyGroup;$('#mselPaste').onclick=pasteGroup;
 $('#mselClr').onclick=()=>{MSEL=[];MSELON=false;mselUI();drawOv()};
 setView(S.view);mixUI();loopUI();resize();loadLib();
 }

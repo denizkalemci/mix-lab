@@ -47,7 +47,9 @@
 
   // ---------- drawing ----------
   const P = []; // particles
-  function draw(c, w, h, style, F, t, bars, inf, titles, rnd) {
+  const INT = () => { const el = document.getElementById('vidInt'); return el ? +el.value / 100 : 0.5; };
+  function draw(c, w, h, style, F0, t, bars, inf, titles, rnd) {
+    const I = INT(), F = Object.assign({}, F0, { bass: F0.bass * (0.55 + 0.45 * I), kick: F0.kick * I, burst: F0.burst * Math.min(1, I * 1.2) });
     const ki = songAt(bars, inf), hue = inf.length ? inf[ki].hue : 210;
     const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.7);
     g.addColorStop(0, `hsl(${hue},45%,${8 + F.lvl * 8 + F.burst * 10}%)`); g.addColorStop(1, '#05060a');
@@ -68,7 +70,7 @@
     }
   }
   function drawPulse(c, w, h, s, F, t, hue, rnd) {
-    const sh = F.kick * 14 * s, cx = w / 2 + (rnd() - 0.5) * sh, cy = h / 2 + (rnd() - 0.5) * sh, hb = Math.pow(F.bass, 1.6), r = (150 + hb * 190 + F.kick * 170 + F.burst * 60) * s;
+    const sh = F.kick * 8 * s, cx = w / 2 + (rnd() - 0.5) * sh, cy = h / 2 + (rnd() - 0.5) * sh, hb = Math.pow(F.bass, 1.6), r = (150 + hb * 190 + F.kick * 170 + F.burst * 60) * s;
     // glow
     const gl = c.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 2.4);
     gl.addColorStop(0, `hsla(${hue},90%,65%,${0.25 + hb * 0.45 + F.kick * 0.3})`); gl.addColorStop(1, 'hsla(0,0%,0%,0)');
@@ -121,13 +123,14 @@
     const sec = $('#vidsec'); if (!sec) return;
     if (!ok || phone) { $('#vidBody').innerHTML = '<p class="hint">Video export works on the laptop in Chrome or Edge. It is turned off on phones.</p>'; return; }
     const cv = $('#vidPrev'), c = cv.getContext('2d');
-    const F = newFeat(), R = rng(7); let an = null, anCtx = null, buf = null, t0 = performance.now();
+    const F = newFeat(), R = rng(7); let an = null, anCtx = null, anNode = null, buf = null, t0 = performance.now();
     const loop = () => {
       requestAnimationFrame(loop);
       if (sec.classList.contains('folded') || document.hidden) return;
       const tap = M() && M().liveTap && M().liveTap();
       if (tap) {
-        if (!an || anCtx !== tap.ctx) { an = tap.ctx.createAnalyser(); an.fftSize = 2048; anCtx = tap.ctx; buf = new Float32Array(an.fftSize); tap.node.connect(an); }
+        if (!an || anCtx !== tap.ctx) { an = tap.ctx.createAnalyser(); an.fftSize = 2048; anCtx = tap.ctx; buf = new Float32Array(an.fftSize); anNode = null; }
+        if (anNode !== tap.node) { try { tap.node.connect(an); } catch (e) { } anNode = tap.node; } // every play builds a new graph: hook the new one
         an.getFloatTimeDomainData(buf); feed(F, buf.subarray(buf.length - Math.round(tap.ctx.sampleRate / 60)), tap.ctx.sampleRate);
       } else { an = null; feed(F, new Float32Array(735), SR); }
       const t = (performance.now() - t0) / 1000, bars = M() ? M().livePos() : 0;
