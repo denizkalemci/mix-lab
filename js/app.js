@@ -741,7 +741,7 @@ function renderTr(){
    $('#keepRow').innerHTML=cand.length||ex.length?'<span class="hint" style="margin:0">Still playing</span>'+cand.concat(extraIdx().filter(j=>!cand.includes(j))).map(j=>{const on=ex.includes(S.songs[j].uid);return`<button class="sm ${on?'on':''}" data-keep="${S.songs[j].uid}">${on?'− Hide':'+ Show'} ${j+1}. ${esc(S.songs[j].name.slice(0,22))}</button>`}).join(''):'';$('#keepRow').hidden=!(cand.length||ex.length)}
   $('#trRows').innerHTML=ROWS.map(R=>{const v=B.tr[R.id],open=S.openRow===R.id,lab=v==='custom'?'Custom':(R.opts.find(o=>o[0]===v)||['','None'])[1];
     return `<div class="trow ${open?'open':''}"><button class="trh" data-row="${R.id}" aria-expanded="${open}"><i style="background:${R.c}"></i><span class="n">${R.n}</span><span class="v">${lab}</span><span class="c" aria-hidden="true">${open?'⌃':'⌄'}</span></button>${open?`<div class="trb"><div class="chips">${R.opts.map(o=>`<button class="sm ${v===o[0]?'on':''}" data-opt="${R.id}:${o[0]}">${o[1]}</button>`).join('')}</div><p class="hint">${R.note}</p><button class="sm" data-fine="${R.id}">✎ Fine-tune points</button></div>`:''}</div>`}).join('');
-  $('#kl2').classList.toggle('on',S.keyLock);$('#kl2').setAttribute('aria-checked',S.keyLock);$('#follow').classList.toggle('on',!!S.follow);$('#phrase').classList.toggle('on',!!S.phrase);$('#phrase').setAttribute('aria-checked',!!S.phrase);$('#follow').setAttribute('aria-checked',!!S.follow);
+  $('#kl2').classList.toggle('on',S.keyLock);$('#kl2').setAttribute('aria-checked',S.keyLock);$('#follow').classList.toggle('on',!!S.follow);$('#vround').classList.toggle('on',!!S.vround);$('#vround').setAttribute('aria-checked',!!S.vround);$('#phrase').classList.toggle('on',!!S.phrase);$('#phrase').setAttribute('aria-checked',!!S.phrase);$('#follow').setAttribute('aria-checked',!!S.follow);
   $('#fineBox').hidden=!S.fine;$('#simpleBox').hidden=!!S.fine;$('#loopsec').hidden=!S.fine||S.lane!=='loops';
   if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();showSel()}
   $('#ldeck').innerHTML=ix.map(kk=>`<option value="${kk}">${esc(S.songs[kk].name)}</option>`).join('');
@@ -963,6 +963,7 @@ $('#trRows').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k
 $('#fineDone').onclick=()=>{S.fine=false;selPt=null;renderTr();fitView();draw();save()};
 $('#kl2').onclick=()=>{snap();S.keyLock=!S.keyLock;changed()};
 $('#phrase').onclick=()=>{S.phrase=!S.phrase;renderTr();save();toast(S.phrase?'Phrase snap on: songs slide in 8-bar steps that keep their phrases lined up. Your section detection may be off, so turn it off if it fights you.':'Phrase snap off.')};
+$('#vround').onclick=()=>{S.vround=!S.vround;renderTr();save();toast(S.vround?'Points snap to round values: whole dB for EQ, 5% steps for the rest. Hold Alt for free.':'Points no longer snap to round values.')};
 $('#follow').onclick=()=>{S.follow=!S.follow;renderTr();save();toast(S.follow?'Points now move with a song when you slide it.':'Points now stay put when you slide a song.')};
 $('#heads').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const k=+b.closest('[data-k]').dataset.k,s=S.songs[k],a=b.dataset.a;
   if(a==='fixkey'||a==='unsemi'){snap();const was=keyOf(k);s.semi=a==='unsemi'?0:(s.semi||0)+fixSemi(k);restart();renderTr();changed();return toast(a==='unsemi'?'Key shift removed.':s.name+' moved '+(s.semi>0?'up ':'down ')+Math.abs(s.semi)+' semitone'+(Math.abs(s.semi)>1?'s':'')+': '+was+' → '+keyOf(k)+'.')}s[a]=!s[a];b.classList.toggle('on',s[a]);msLive();save()});
@@ -1164,7 +1165,10 @@ function hit(r,x,y){
   let best=null,bd=20;for(const pt of pts){const d=Math.hypot(xOf(pt[0]+o)-x,yOf(r,pt[1])-y);if(d<bd){bd=d;best=pt}}
   if(!best)return null;const tw=twinOf(pts,best);return tw?{kind:'end',pt:best,pts:[best,tw]}:{kind:'pt',pt:best,pts:[best]};
 }
-function vsnap(v,free){if(free)return v;const L=LN[S.lane],r=L.hi-L.lo,mid=L.lo<0?0:(L.lo+L.hi)/2;if(Math.abs(v-mid)<r*0.07)return mid;for(let q=0;q<=4;q++){const g=L.lo+r*q/4;if(Math.abs(v-g)<r*0.035)return g}return v}
+// round values: EQ to whole dB, everything else to 5% steps (filter: 5% either way)
+const dbToV=db=>db>=-0.01?1:1-Math.pow(-db/40,1/1.3);
+function vround(q,v){if(['low','mid','high'].includes(q)){if(v>=0.999)return 1;const db=Math.round(eqdb(v));return db<=-40?0:dbToV(db)}return Math.round(v*20)/20}
+function vsnap(v,free){if(free)return v;if(S.vround)return vround(S.lane,v);const L=LN[S.lane],r=L.hi-L.lo,mid=L.lo<0?0:(L.lo+L.hi)/2;if(Math.abs(v-mid)<r*0.07)return mid;for(let q=0;q<=4;q++){const g=L.lo+r*q/4;if(Math.abs(v-g)<r*0.035)return g}return v}
 const local=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 const snapT=(t,e)=>e&&e.altKey?t:sn(t);
 const sortL=k=>S.songs[k].lanes[S.lane].sort((a,b)=>a[0]-b[0]);
@@ -1178,7 +1182,7 @@ function phraseD(dr,d){if(!S.phrase)return d;const ix=selIdx(),r=dr.r,p=S.pair||
 function slide(dr,d){
   const ix=selIdx(),r=dr.r,p=S.pair||0;if(r>=ix.length)return;d=phraseD(dr,d);
   const moveEntry=(kk,tgt)=>{tgt=Math.max(0,tgt);const B=S.songs[kk];if(tgt!==B.entry)boxEdit(kk,b=>{b.entry=tgt},S.follow)};
-  if(r<=p){const kk=ix[r+1];moveEntry(kk,dr.e[r+1]-d);if(!S.fine)fitView();$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
+  if(r<=p){const kk=ix[r+1];if(S.follow){const B=S.songs[kk];TRK.forEach(id=>{if(B.tr[id]!=='none'&&B.tr[id]!=='custom')B.tr[id]='custom'})}moveEntry(kk,dr.e[r+1]-d);if(!S.fine)fitView();$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
   if(r>p+1){const kk=ix[r];moveEntry(kk,dr.e[r]+d);$('#sel').textContent=S.songs[kk].name+' comes in at bar '+(+start(kk).toFixed(2))+' of the mix';return}
   const s=S.songs[dr.k];const want=Math.max(dr.in0-(songBars(dr.k)-4),Math.min(d,dr.in0+64)),cur=dr.in0-s.inBar,diff=want-cur;if(!diff)return;
   s.inBar-=diff;if(S.follow){for(const q of KEYS)s.lanes[q].forEach(pt=>{pt[0]+=diff});s.loops.forEach(l=>{l.at+=diff});
@@ -1355,7 +1359,7 @@ function boxEdit(k,fn,noMove,ripple){
   genRows(k,ids);B.vcur=-1;
   const de=B.entry-e0;
   if(de&&!ripple){if(N)N.entry=Math.max(0,N.entry-de);
-    deps.forEach(q=>{const M=S.songs[q.m],inW=ab=>ab>=q.X-1e-6&&ab<=q.E+1e-6;for(const id of TRK.filter(i=>M.tr[i]==='custom')){for(const ln of ROW[id].lanes)B.lanes[ln].forEach(p=>{if(inW(p[0]+X0))p[0]-=de});if(id==='loop')B.loops.forEach(l=>{if(inW(l.at+X0))l.at-=de})}})}
+    if(!(noMove&&S.follow))deps.forEach(q=>{const M=S.songs[q.m],inW=ab=>ab>=q.X-1e-6&&ab<=q.E+1e-6;for(const id of TRK.filter(i=>M.tr[i]==='custom')){for(const ln of ROW[id].lanes)B.lanes[ln].forEach(p=>{if(inW(p[0]+X0))p[0]-=de});if(id==='loop')B.loops.forEach(l=>{if(inW(l.at+X0))l.at-=de})}})}
   deps.forEach(q=>genRows(q.m,q.ids));
 }
 function keepCustom(k){const B=S.songs[k];if(B.lmode==='drops'){B.dropSave=JSON.parse(JSON.stringify(trData(k)));return}if(TRK.some(i=>B.tr[i]==='custom'))B.customSave=JSON.parse(JSON.stringify(trData(k)))}
@@ -1581,7 +1585,7 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
+window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
 $('#keyRep').onclick=()=>keyReport();
 // scrollbars under Arrange and Transitions: drag the thumb (or tap the track) to move left and right when zoomed in
 function hsb(el,get,set){const th=el.firstElementChild;let dr=null;

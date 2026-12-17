@@ -191,7 +191,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div id="trRows"></div>
   <button class="toggle" id="kl2" role="switch"><span>Key lock (keep the pitch when the tempo changes)</span><i></i></button>
   <button class="toggle" id="phrase" role="switch"><span>Phrase snap: keep both songs' 8-bar phrases in step when sliding</span><i></i></button>
-  <button class="toggle" id="follow" role="switch"><span>Points move with a song when you slide it</span><i></i></button>
+  <button class="toggle" id="follow" role="switch"><span>Points move with a song when you slide it</span><i></i></button><button class="toggle" id="vround" role="switch"><span>Snap points to round values (whole dB, 5% steps)</span><i></i></button>
   <div class="tools vers" style="margin-top:10px"><span class="hint" style="margin:0">Versions</span><span id="vers" class="chips"></span><button class="sm" id="vSave">+ Save as new version</button><button class="sm" id="vUpd" hidden>Update</button></div>
   <div class="tools" style="margin-top:8px"><span class="hint" style="margin:0">Compare</span><select id="abA" aria-label="Option A" style="width:auto"></select><span class="hint" style="margin:0">vs</span><select id="abB" aria-label="Option B" style="width:auto"></select><button class="sm pri" id="abGo">▶ A/B</button><button class="sm" id="abKeepA" hidden>Keep A</button><button class="sm" id="abKeepB" hidden>Keep B</button><span class="hint" id="abNow" style="margin:0"></span></div>
   <div class="tools" style="margin-top:8px"><button class="sm" id="cpNext">Copy to the next transition</button><button class="sm" id="cpAll">Copy to all transitions</button></div>
@@ -264,7 +264,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=34"></script>
+<script src="js/app.js?v=35"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=2"></script>
