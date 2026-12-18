@@ -35,11 +35,11 @@
   panel.id = 'dnPanel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Development notes');
   panel.innerHTML = `<header><h2>Notes</h2><button class="sm" id="dnCopy">Copy all</button><button class="sm" id="dnClose" aria-label="Close notes">✕</button></header>
 <div id="dnForm"><label for="dnText" class="hint" style="margin:0">Write a bug or idea. Ctrl+Enter adds it.</label><textarea id="dnText" placeholder="e.g. Top song jumps when I drag fast"></textarea>
-<div class="row"><select id="dnType" aria-label="Kind of note" style="width:auto"><option>Bug</option><option>Idea</option><option>Question</option></select><button class="pri sm" id="dnAdd">Add note</button><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="dnHide" style="width:auto;min-height:0"> Hide done</label></div></div>
+<div class="row"><select id="dnType" aria-label="Kind of note" style="width:auto"><option>Bug</option><option>Idea</option><option>Question</option><option>Feedback</option></select><button class="pri sm" id="dnAdd">Add note</button><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="dnHide" style="width:auto;min-height:0"> Hide done</label></div></div>
 <div id="dnList" aria-live="polite"></div>`;
   document.body.append(panel, btn);
   const $ = (s) => panel.querySelector(s);
-  const COL = { Bug: '#ff5d5d', Idea: '#38c6ff', Question: '#ffd166' };
+  const COL = { Bug: '#ff5d5d', Idea: '#38c6ff', Question: '#ffd166', Feedback: '#b388ff' };
   let hideDone = localStorage.getItem(KEY + '_hide') === '1';
   $('#dnHide').checked = hideDone;
 
@@ -49,7 +49,7 @@
     const list = notes.filter((n) => !(hideDone && n.done) || n.id === editing);
     $('#dnList').innerHTML = list.length ? list.map((n) => n.id === editing ? `<div class="dn" style="--dc:${COL[n.type] || '#8c95a8'}">
 <textarea class="dnEdit" aria-label="Edit note">${esc(n.text)}</textarea>
-<div class="dm"><select class="dnEType" aria-label="Kind of note" style="width:auto">${['Bug', 'Idea', 'Question'].map((t) => `<option ${t === n.type ? 'selected' : ''}>${t}</option>`).join('')}</select><span></span>
+<div class="dm"><select class="dnEType" aria-label="Kind of note" style="width:auto">${['Bug', 'Idea', 'Question', 'Feedback'].map((t) => `<option ${t === n.type ? 'selected' : ''}>${t}</option>`).join('')}</select><span></span>
 <button data-save="${n.id}" class="pri">Save</button><button data-cancel="1">Cancel</button></div></div>` : `<div class="dn ${n.done ? 'done' : ''}" style="--dc:${COL[n.type] || '#8c95a8'}">
 <div class="dm"><span>${esc(n.type)} · ${new Date(n.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}${n.edited ? ' · edited' : ''}</span>
 <button data-edit="${n.id}">Edit</button><button data-done="${n.id}">${n.done ? 'Undo' : 'Done'}</button><button data-del="${n.id}" aria-label="Delete note">Delete</button></div>

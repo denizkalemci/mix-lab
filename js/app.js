@@ -91,7 +91,7 @@ function lanePath(p){const o=[];p.forEach((q,k)=>{if(k&&q[2]&&EASE[q[2]]){const[
 
 // ---------- audio engine ----------
 const eqdb=v=>v>=0.999?0:-40*Math.pow(1-Math.max(0,v),1.3);
-const MAPS={vol:[['vol','gain',v=>v*v]],low:[['low','gain',eqdb]],mid:[['mid','gain',eqdb]],high:[['high','gain',eqdb]],
+const MAPS={vol:[['vol','gain',v=>v*v]],low:[['low','gain',v=>isoG(v)]],mid:[['mid','gain',v=>isoG(v)]],high:[['high','gain',v=>isoG(v)]],
  filt:[['lp','frequency',v=>v<0?20000*Math.pow(0.004,-v):20000],['hp','frequency',v=>v>0?20*Math.pow(300,v):10]],
  echo:[['es','gain',v=>v*0.8]],verb:[['rs','gain',v=>v*0.9]]};
 function schedLane(param,p,d,map,off,from,to,t0){
@@ -109,14 +109,15 @@ function schedLane(param,p,d,map,off,from,to,t0){
 }
 function makeIR(ctx){const sr=ctx.sampleRate,n=Math.floor(sr*2.4),b=ctx.createBuffer(2,n,sr);for(let c=0;c<2;c++){const a=b.getChannelData(c);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
 function graph(ctx,offline){
-  const master=ctx.createGain();master.gain.value=0.85*Math.pow(S.master??1,2);
+  const master=ctx.createGain();master.gain.value=0.85*(offline?1:Math.pow(S.master??1,2)); // exports always use the same level; the slider is for listening only
   const comp=ctx.createDynamicsCompressor();comp.threshold.value=-8;comp.knee.value=6;comp.ratio.value=10;comp.attack.value=0.003;comp.release.value=0.2;
   if(S.bassMono){// bass mono: below ~150 Hz both channels are summed so two basslines don't smear across the stereo field
     const xo=(t)=>{const a=ctx.createBiquadFilter(),b=ctx.createBiquadFilter();a.type=b.type=t;a.frequency.value=b.frequency.value=150;a.Q.value=b.Q.value=-3.0103;// Web Audio takes lowpass/highpass Q in dB: -3 dB = Butterworth, so the two halves sum flat
     a.connect(b);return[a,b]};
     const[l1,l2]=xo('lowpass'),[h1,h2]=xo('highpass'),mono=ctx.createGain();mono.channelCount=1;mono.channelCountMode='explicit';mono.channelInterpretation='speakers';
     master.connect(l1);l2.connect(mono);mono.connect(comp);master.connect(h1);h2.connect(comp)}else master.connect(comp);
-  comp.connect(ctx.destination);
+  // a fast limiter after the glue compressor keeps peaks under 0 dB (the compressor alone let transients through)
+  const lim=ctx.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.001;lim.release.value=0.08;comp.connect(lim);lim.connect(ctx.destination);
   // echo: stereo ping-pong, band-limited like a tape echo so repeats get darker and thinner instead of ringing harshly
   const echoIn=ctx.createGain(),dt=S.echo*60/mBpm(),dL=ctx.createDelay(4),dR=ctx.createDelay(4);dL.delayTime.value=dt;dR.delayTime.value=dt;
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=250;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3800;lp.Q.value=0.5;
@@ -126,12 +127,21 @@ function graph(ctx,offline){
   const verbIn=ctx.createGain(),cv=ctx.createConvolver();cv.buffer=makeIR(ctx);verbIn.connect(cv);cv.connect(master);
   return{ctx,master,echoIn,verbIn,offline,chains:new Map(),done:new Set(),srcs:[]};
 }
+const XO1=200,XO2=2500;
+function isolator(c){const bq=(t,f,q)=>{const b=c.createBiquadFilter();b.type=t;b.frequency.value=f;b.Q.value=q;return b};
+  const lr=(t,f)=>{const a=bq(t,f,-3.0103),b=bq(t,f,-3.0103);a.connect(b);return[a,b]}; // Web Audio LP/HP Q is in dB: -3.0103 = Butterworth; two in a row = LR4
+  const inp=c.createGain(),out=c.createGain(),gL=c.createGain(),gM=c.createGain(),gH=c.createGain();
+  const[l1,l2]=lr('lowpass',XO1),[h1,h2]=lr('highpass',XO1),[m1,m2]=lr('lowpass',XO2),[t1,t2]=lr('highpass',XO2),ap=bq('allpass',XO2,Math.SQRT1_2);
+  inp.connect(l1);l2.connect(ap);ap.connect(gL);inp.connect(h1);h2.connect(m1);m2.connect(gM);h2.connect(t1);t2.connect(gH);[gL,gM,gH].forEach(g=>g.connect(out));
+  return{inp,out,gL,gM,gH}}
+// EQ lane value -> band level: full at the top, a smooth dB curve below, silent at the bottom
+const isoG=v=>v>=0.999?1:v<=0.002?0:Math.pow(10,eqdb(v)/20);
 function chain(g,k,from,to,t0){
   const s=S.songs[k];if(g.chains.has(s.uid))return g.chains.get(s.uid);
   const c=g.ctx,N={inp:c.createGain()};N.inp.gain.value=trim(k);
-  N.low=c.createBiquadFilter();N.low.type='lowshelf';N.low.frequency.value=180;
-  N.mid=c.createBiquadFilter();N.mid.type='peaking';N.mid.frequency.value=1000;N.mid.Q.value=0.7;
-  N.high=c.createBiquadFilter();N.high.type='highshelf';N.high.frequency.value=3500;
+  // 3-band isolator EQ like a DJ mixer: the song is split into bass (<200 Hz), mids and highs (>2.5 kHz) with steep
+  // Linkwitz-Riley crossovers that sum back flat, and each band has its own level, so a bass kill removes the bass only
+  N.iso=isolator(c);N.low=N.iso.gL;N.mid=N.iso.gM;N.high=N.iso.gH;
   N.hp=c.createBiquadFilter();N.hp.type='highpass';N.hp.Q.value=0.9;
   N.lp=c.createBiquadFilter();N.lp.type='lowpass';N.lp.Q.value=0.9;
   N.vol=c.createGain();N.ms=c.createGain();N.ms.gain.value=g.offline?1:(audible(k)?1:0);
@@ -139,7 +149,7 @@ function chain(g,k,from,to,t0){
   N.inp.gain.value=trim(k)*Math.pow(10,(s.gainDb||0)/20);
   N.tl=c.createBiquadFilter();N.tl.type='lowshelf';N.tl.frequency.value=180;N.tl.gain.value=s.eqL||0;N.tm=c.createBiquadFilter();N.tm.type='peaking';N.tm.frequency.value=1000;N.tm.Q.value=0.7;N.tm.gain.value=s.eqM||0;N.th=c.createBiquadFilter();N.th.type='highshelf';N.th.frequency.value=3500;N.th.gain.value=s.eqH||0;
   N.fade=c.createGain();N.pump=c.createGain();N.gate=c.createGain();
-  N.inp.connect(N.tl);N.tl.connect(N.tm);N.tm.connect(N.th);N.th.connect(N.low);N.low.connect(N.mid);N.mid.connect(N.high);N.high.connect(N.hp);N.hp.connect(N.lp);N.lp.connect(N.vol);N.vol.connect(N.fade);N.fade.connect(N.pump);N.pump.connect(N.gate);N.gate.connect(N.ms);N.ms.connect(g.master);
+  N.inp.connect(N.tl);N.tl.connect(N.tm);N.tm.connect(N.th);N.th.connect(N.iso.inp);N.iso.out.connect(N.hp);N.hp.connect(N.lp);N.lp.connect(N.vol);N.vol.connect(N.fade);N.fade.connect(N.pump);N.pump.connect(N.gate);N.gate.connect(N.ms);N.ms.connect(g.master);
   schedExtras(g,N,k,from,to,t0);
   N.es=c.createGain();N.es.gain.value=0;N.ms.connect(N.es);N.es.connect(g.echoIn);
   N.rs=c.createGain();N.rs.gain.value=0;N.ms.connect(N.rs);N.rs.connect(g.verbIn);
@@ -1268,7 +1278,7 @@ function addPt(k,r,x,v){
   selRow=r;sortL(k);markCustom(S.lane);showSel();changed();
 }
 function delPt(k,pt,quiet){const pts=S.songs[k].lanes[S.lane];const i=pts.indexOf(pt);if(i>=0)pts.splice(i,1);if(quiet)return;markCustom(S.lane);selPt=null;showSel();changed()}
-function fmtV(q,v){return q==='vol'?Math.round(v*100)+'%':q==='filt'?(Math.abs(v)<0.02?'off':v<0?'low-pass '+Math.round(-v*100)+'%':'high-pass '+Math.round(v*100)+'%'):['low','mid','high'].includes(q)?(eqdb(v)>-0.5?'0 dB':(eqdb(v)<-59?'off':eqdb(v).toFixed(1)+' dB')):Math.round(v*100)+'%'}
+function fmtV(q,v){return q==='vol'?Math.round(v*100)+'%':q==='filt'?(Math.abs(v)<0.02?'off':v<0?'low-pass '+Math.round(-v*100)+'%':'high-pass '+Math.round(v*100)+'%'):['low','mid','high'].includes(q)?(eqdb(v)>-0.5?'0 dB':(v<=0.002?'off':eqdb(v).toFixed(1)+' dB')):Math.round(v*100)+'%'}
 function showSel(){
   const el=$('#sel');$('#delpt').disabled=!selPt;$('#curve').disabled=!selPt||S.lane==='loops';$('#curve').value=(selPt&&selPt[2])||'';
   if(!selPt||S.lane==='loops'||!S.fine){el.textContent='';return}
@@ -1585,7 +1595,7 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
+window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
 $('#keyRep').onclick=()=>keyReport();
 // scrollbars under Arrange and Transitions: drag the thumb (or tap the track) to move left and right when zoomed in
 function hsb(el,get,set){const th=el.firstElementChild;let dr=null;
