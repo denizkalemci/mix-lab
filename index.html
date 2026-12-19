@@ -125,7 +125,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <body>
 <header>
   <h1>Mix Lab</h1>
-  <div class="views" role="tablist"><button id="vArr" class="on">Arrange</button><button id="vTr">Transitions</button></div>
+  <div class="views" role="tablist"><button id="vArr" class="on">Arrange</button><button id="vTr">Transitions</button><button id="vLab" title="Transition Lab: try transitions outside your mix">🧪 Lab</button></div>
   <div class="transport"><button class="pri" id="play">▶ Play</button><button class="sm" id="undo" aria-label="Undo">↶</button><button class="sm" id="redo" aria-label="Redo">↷</button><button class="sm" id="loopBtn" title="Loop the transition (L)">⟲ Loop: off</button><span id="pos">0:00 · bar 0</span><label class="mv" title="Master volume"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><input type="range" id="mvol" min="0" max="150" value="100" aria-label="Master volume"></label></div>
 </header>
 <main>
@@ -272,7 +272,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=38"></script>
+<script src="js/app.js?v=39"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>
