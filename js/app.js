@@ -323,7 +323,7 @@ function labRange(){const n=S.songs.length;if(n<2)return null;const st=starts(),
 async function labOpen(id){await flushMix();const str=await dbGet('kv','mix:'+id);if(!str)return toast('That lab transition could not be found.');await loadMix(str);
   if(S.songs.length>=2)openTrans(S.songs.length===3?1:1,S.songs.length===3);window.scrollTo({top:0,behavior:'smooth'})}
 async function labNew(quiet){await flushMix();const n=MIXES.filter(x=>x.kind==='lab').length+1;await loadMix(JSON.stringify({v:2,kind:'lab',songs:[],mixId:uid(),mixName:'Lab '+n,lab:{rate:0,notes:'',usedIn:[]},master:S.master??1,keyLock:S.keyLock,loud:S.loud}));if(!quiet){toast('New lab transition. Your mix is untouched. Tap + This lab on 2 or 3 songs in Your songs.');document.getElementById('libsec')?.scrollIntoView({behavior:'smooth'})}}
-async function labBack(){await flushMix();const id=localStorage.getItem('mixlab_lastmix');const m=MIXES.find(x=>x.id===id&&x.kind!=='lab')||MIXES.find(x=>x.kind!=='lab');if(!m)return $('#mixNew').click();await loadMix(await dbGet('kv','mix:'+m.id));toast('Back to '+S.mixName+'.')}
+async function labBack(gone){if(!gone)await flushMix();const id=localStorage.getItem('mixlab_lastmix');const m=MIXES.find(x=>x.id===id&&x.kind!=='lab')||MIXES.find(x=>x.kind!=='lab');if(!m){if(gone){await loadMix(JSON.stringify({v:2,songs:[],mixId:uid(),mixName:'Mix 1'}));return save()}return $('#mixNew').click()}await loadMix(await dbGet('kv','mix:'+m.id));toast('Back to '+S.mixName+'.')}
 // copy songs (with their points, versions and alignment) into a new lab entry; ix = indexes in the current mix
 async function sendToLab(ix){const st=starts(),map={};const songs=ix.map((k,i)=>{const n=JSON.parse(JSON.stringify(S.songs[k]));map[S.songs[k].uid]=n.uid=uid();n.lock=false;n.split=false;n.entry=i?st[k]-st[ix[i-1]]:0;return n});
   songs.forEach(n=>{n.outU=n.outU&&map[n.outU]?map[n.outU]:null});songs[0].tlen=songs[0].tlen||16;
@@ -378,7 +378,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-lope
   if(d.lgo){const row=b.closest('.labrow');return labAddTo(d.lgo,row.querySelector('[data-lmix]').value,row.querySelector('[data-lpos]').value)}
   if(d.lmp3){if(S.mixId!==d.lmp3)await labOpen(d.lmp3);const r=labRange();if(!r)return toast('This lab transition needs 2 songs.');document.getElementById('out')?.scrollIntoView({behavior:'smooth'});return exportMix(true,r)}
   if(d.ldel){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},2500);return}
-    const id=d.ldel;MIXES=MIXES.filter(x=>x.id!==id);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+id);LABSEL.delete(id);if(S.mixId===id)return labBack();renderLab();toast('Lab transition deleted.')}});
+    const id=d.ldel;MIXES=MIXES.filter(x=>x.id!==id);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+id);LABSEL.delete(id);if(S.mixId===id){clearTimeout(svT);return labBack(true)}renderLab();toast('Lab transition deleted.')}});
 document.addEventListener('change',e=>{const c=e.target.closest('[data-lsel]');if(!c)return;c.checked?LABSEL.add(c.dataset.lsel):LABSEL.delete(c.dataset.lsel);renderLab()});
 
 // ---------- library ----------
@@ -455,17 +455,17 @@ function renderLib(){
   // next-song suggestions: best matches for the last song in the mix (key, BPM, energy)
   let sug='';if(S.songs.length&&!q){const lk=S.songs.length-1,lr=Object.assign({},recOf(lk),{key:{camelot:keyOf(lk)}});
     const c=[...LIB.values()].filter(r=>!r.demo&&r.status==='ready'&&!S.songs.some(s=>s.songId===r.id)).map(r=>[pairCost(lr,r),r]).sort((x,y)=>x[0]-y[0]).slice(0,4);
-    if(c.length&&window.SUGF&&SUGF())sug=`<div class="sug"><div class="hint" style="margin:0">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Show</button></div></div>`;else if(c.length)sug=`<div class="sug"><div class="hint" style="margin:0 0 4px">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Hide</button></div>${c.map(([v,r])=>`<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${r.bpm} BPM · <span class="key ${keyOk(keyOf(lk),r.key.camelot)?'ok':''}">${esc(r.key.camelot)}</span> · ${r.lufs} LUFS · ${v<1?'great match':v<2.5?'good match':'ok match'}</div></div><button class="sm pri" data-add="${r.id}">${S.kind==='lab'?'+ This lab':'+ Mix'}</button></div>`).join('')}</div>`}
+    if(c.length&&window.SUGF&&SUGF())sug=`<div class="sug"><div class="hint" style="margin:0">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Show</button></div></div>`;else if(c.length)sug=`<div class="sug"><div class="hint" style="margin:0 0 4px">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Hide</button></div>${c.map(([v,r])=>`<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${r.bpm} BPM · <span class="key ${keyOk(keyOf(lk),r.key.camelot)?'ok':''}">${esc(r.key.camelot)}</span> · ${r.lufs} LUFS · ${v<1?'great match':v<2.5?'good match':'ok match'}</div></div>${S.kind==='lab'&&S.songs.length>=3?'':`<button class="sm pri" data-add="${r.id}">${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}</div>`).join('')}</div>`}
   $('#lib').innerHTML=sug+rows.map(r=>{
     const ok=r.status==='ready',inMix=S.songs.some(s=>s.songId===r.id);
     const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last&&keyOk(last,r.key.camelot)?'ok':''}" data-kfix="${r.id}" title="${esc(r.key.name)}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}, tap to correct">${esc(r.key.camelot)}${r.key.manual?' ✎':''}</button>`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
-    return `<div class="item ${LSEL.has(r.id)?'on':''}">${ok?`<input type="checkbox" class="lsel" data-lsong="${r.id}" ${LSEL.has(r.id)?'checked':''} aria-label="Select ${esc(r.name)}">`:''}<div class="t"><div>${esc(r.name)}</div>${LABPICK&&LABPICK.row===r.id?labPickHtml():''}<div class="m">${meta}</div></div><button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>${S.kind==='lab'?'+ This lab':'+ Mix'}</button><button class="sm" data-lab1="${r.id}" ${ok?'':'disabled'} title="Add this song to a lab transition (your mix is not changed)">🧪 Lab</button>${TAGED===r.id?`<input type="text" class="tagin" data-tset="${r.id}" value="${esc((r.tags||[]).join(', '))}" placeholder="tags, comma separated" style="width:180px">`:`<button class="sm" data-tag="${r.id}" aria-label="Tags for ${esc(r.name)}" title="Tags">🏷${(r.tags||[]).length?' '+esc(r.tags.join(', ')):''}</button>`}<button class="sm" data-vox="${r.id}" ${ok?'':'disabled'} aria-label="Add ${esc(r.name)} as a vocal layer" title="Add as a vocal layer (DnB Vocal Maker)">🎤</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
+    return `<div class="item ${LSEL.has(r.id)?'on':''}">${ok?`<input type="checkbox" class="lsel" data-lsong="${r.id}" ${LSEL.has(r.id)?'checked':''} aria-label="Select ${esc(r.name)}">`:''}<div class="t"><div>${esc(r.name)}</div>${LABPICK&&LABPICK.row===r.id?labPickHtml():''}<div class="m">${meta}</div></div>${S.kind==='lab'&&S.songs.length>=3?'':`<button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}<button class="sm" data-lab1="${r.id}" ${ok?'':'disabled'} title="Add this song to a lab transition (your mix is not changed)">🧪 Lab</button>${TAGED===r.id?`<input type="text" class="tagin" data-tset="${r.id}" value="${esc((r.tags||[]).join(', '))}" placeholder="tags, comma separated" style="width:180px">`:`<button class="sm" data-tag="${r.id}" aria-label="Tags for ${esc(r.name)}" title="Tags">🏷${(r.tags||[]).length?' '+esc(r.tags.join(', ')):''}</button>`}<button class="sm" data-vox="${r.id}" ${ok?'':'disabled'} aria-label="Add ${esc(r.name)} as a vocal layer" title="Add as a vocal layer (DnB Vocal Maker)">🎤</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
   for(const id of [...LSEL])if(!LIB.has(id))LSEL.delete(id);
   const bar=$('#libSelBar');bar.hidden=!LSEL.size;if(LSEL.size){const sel=[...LSEL].map(id=>LIB.get(id)?.name).filter(Boolean);
-    bar.innerHTML=`<b>${LSEL.size} selected</b><span class="hint" style="margin:0;flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sel.join(' · '))}</span><button class="sm pri" data-lsadd="1">${S.kind==='lab'?'+ This lab':'+ Mix'}</button><button class="sm" data-lslab="1">🧪 Lab</button><button class="sm" data-lsall="1">Select all shown</button><button class="sm" data-lsclr="1">Clear</button>${LABPICK&&LABPICK.row==='sel'?'<div style="flex-basis:100%">'+labPickHtml()+'</div>':''}`}
+    bar.innerHTML=`<b>${LSEL.size} selected</b><span class="hint" style="margin:0;flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sel.join(' · '))}</span>${S.kind==='lab'&&LSEL.size>3-S.songs.length?'':`<button class="sm pri" data-lsadd="1">${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}${LSEL.size>3?'<span class="hint" style="margin:0">A lab holds up to 3 songs</span>':'<button class="sm" data-lslab="1">🧪 Lab</button>'}<button class="sm" data-lsall="1">Select all shown</button><button class="sm" data-lsclr="1">Clear</button>${LABPICK&&LABPICK.row==='sel'&&LSEL.size<=3?'<div style="flex-basis:100%">'+labPickHtml()+'</div>':''}`}
 }
 let LSEL=new Set(),LABPICK=null;
-function labPickHtml(){const labs=MIXES.filter(x=>x.kind==='lab').sort((a,b)=>b.t-a.t),need=LABPICK.ids.length;
+function labPickHtml(){const labs=MIXES.filter(x=>x.kind==='lab').sort((a,b)=>b.t-a.t),need=LABPICK.row==='sel'?LSEL.size:LABPICK.ids.length;
   return `<div class="tools" style="margin-top:6px"><select data-lpick aria-label="Which lab" style="width:auto;max-width:100%"><option value="new">New lab</option>${labs.map(l=>{const n=l.n||0,full=n+need>3;return `<option value="${esc(l.id)}" ${full?'disabled':''}>${esc(l.name)} · ${n} song${n===1?'':'s'}${full?' (full)':''}</option>`}).join('')}</select><button class="sm pri" data-lpgo="1">Add</button><button class="sm" data-lpno="1">Cancel</button></div>`}
 async function labPut(ids,target){ids=ids.filter(id=>LIB.get(id)?.status==='ready');if(!ids.length)return;
   if(target==='new')await labNew(true);else if(S.mixId!==target){await flushMix();const str=await dbGet('kv','mix:'+target);if(!str)return toast('That lab transition could not be found.');await loadMix(str)}
@@ -480,7 +480,7 @@ $('#libSelBar').onclick=async e=>{const b=e.target.closest('button');if(!b)retur
   if(d.lsall){document.querySelectorAll('#lib .lsel').forEach(c=>LSEL.add(c.dataset.lsong));renderLib();return}
   if(d.lsclr){LSEL.clear();LABPICK=null;renderLib();return}
   if(d.lpno){LABPICK=null;renderLib();return}
-  if(d.lpgo){const t=b.parentElement.querySelector('[data-lpick]').value,ids=LABPICK.ids;LABPICK=null;LSEL.clear();await labPut(ids,t);renderLib()}};
+  if(d.lpgo){const t=b.parentElement.querySelector('[data-lpick]').value,ids=[...LSEL];LABPICK=null;LSEL.clear();await labPut(ids,t);renderLib()}};
 $('#lq').oninput=renderLib;
 let TAGED=null;['#lbMin','#lbMax'].forEach(q=>$(q).oninput=renderLib);['#lKey','#lTag','#lSort'].forEach(q=>$(q).onchange=renderLib);
 $('#lKey').innerHTML='<option value="">Any key</option><option value="fit">Fits the last song</option>'+KEYLIST.map(([c,n])=>`<option value="${c}">${c} · ${n}</option>`).join('');
@@ -535,7 +535,7 @@ function selectAfter(){const base=MSEL.length?Math.min(...MSEL.map(u=>S.songs.fi
   MSEL=S.songs.slice(base).map(s=>s.uid);MSELON=true;S.asel=null;mselUI();drawOv();toast('Selected '+MSEL.length+' songs from '+S.songs[base].name+' to the end. Drag one to move them all.')}
 function copyGroup(){const ix=S.songs.map((s,k)=>k).filter(k=>MSEL.includes(S.songs[k].uid));if(!ix.length)return toast('Select some songs first.');const st=starts();
   GCLIP={t0:st[ix[0]],songs:ix.map(k=>({s:JSON.parse(JSON.stringify(S.songs[k])),at:st[k]-st[ix[0]]}))};mselUI();toast('Copied '+ix.length+' song'+(ix.length>1?'s':'')+'. Move the playhead and tap Paste.')}
-function pasteGroup(){if(!GCLIP)return;snap();const at=Math.max(0,Math.round(livePos()));const st=starts(),abs=S.songs.map((s,k)=>({s,t:st[k],old:true})),map={};
+function pasteGroup(){if(!GCLIP)return;if(S.kind==='lab'&&S.songs.length+GCLIP.songs.length>3)return toast('A lab transition holds up to 3 songs.');snap();const at=Math.max(0,Math.round(livePos()));const st=starts(),abs=S.songs.map((s,k)=>({s,t:st[k],old:true})),map={};
   const add=GCLIP.songs.map(({s:c,at:o})=>{const n=JSON.parse(JSON.stringify(c));map[c.uid]=n.uid=uid();n.lock=false;n.vers=[];n.vcur=-1;return{s:n,t:at+o,old:false}});
   add.forEach(a=>{const u=a.s.outU;a.s.outU=u&&map[u]?map[u]:null});
   const all=abs.concat(add).sort((x,y)=>x.t-y.t||(x.old===y.old?0:x.old?-1:1));if(all[0]&&!all[0].old&&abs.length){/* keep the old first song first */all.splice(all.indexOf(abs[0]),1);all.unshift(abs[0]);abs[0].t=0}
@@ -658,7 +658,7 @@ function looseT(t,a,b,w){const ppb=w/(b-a),bar=Math.round(t);const q=Math.abs(t-
 function trimStart(k,diff){const s=S.songs[k],lo=Math.min(0,s.inBar);if(s.inBar+diff<lo)diff=lo-s.inBar;const len=songEnd(k)-start(k);if(diff>len-4)diff=Math.max(0,len-4);if(!diff)return 0;
   s.inBar+=diff;for(const q of KEYS)s.lanes[q].forEach(p=>{p[0]-=diff});s.loops.forEach(l=>{l.at-=diff});if(s.end!=null)s.end-=diff;
   if(k>0)s.entry+=diff;if(S.songs[k+1])S.songs[k+1].entry-=diff;return diff}
-function splitAt(k,p){
+function splitAt(k,p){if(S.kind==='lab'&&S.songs.length>=3){toast('A lab transition holds up to 3 songs, so it cannot be split.');return null}
   const s=S.songs[k],rel=Math.round((p-start(k))*4)/4,sb=songBarAt(segs(k),p);
   if(sb==null||rel<2||songEnd(k)-p<2)return toast('Move the playhead inside the selected song first, at least 2 bars from its ends.');
   snap();const n=JSON.parse(JSON.stringify(s));n.uid=uid();n.inBar=sb;n.entry=rel;n.tlen=0;n.split=true;n.vers=[];n.vcur=-1;n.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};
@@ -891,7 +891,7 @@ function growStart(k,n){const B=S.songs[k];if(!(k>0)||!n)return 0;if(B.lock){toa
   n=Math.min(n,B.entry);n=Math.max(n,-(B.tlen-1));if(!n)return 0;
   const dep=[k,...insOf(k).filter(m=>m!==k)].map(m=>({m,ids:genIds(m)}));dep.forEach(q=>clearRows(q.m,q.ids));
   for(const q of KEYS)B.lanes[q].forEach(p=>{p[0]+=n});B.loops.forEach(l=>{l.at+=n});
-  B.entry-=n;B.inBar-=n;B.tlen+=n;const N=S.songs[k+1];if(N)N.entry+=n;
+  B.entry-=n;B.inBar-=n;B.tlen+=n;if(B.end!=null&&B.end>0)B.end+=n;const N=S.songs[k+1];if(N)N.entry+=n;
   dep.forEach(q=>genRows(q.m,q.ids));B.vcur=-1;return n}
 $('#lenEarly').onclick=()=>{const k=curIn();if(k==null)return;snap();const got=growStart(k,4);if(!got){hist.pop();return toast('The transition cannot start any earlier.')}fitView();changed();toast('The transition now starts '+got+' bars earlier. Both songs stay lined up.')};
 $('#lenDn').onclick=()=>stepLen(-1);$('#lenUp').onclick=()=>stepLen(1);
@@ -1191,7 +1191,7 @@ function drawLayer(){
   ix.forEach((k,r)=>{if(r===0)return;const s=S.songs[k];if(!(s.tlen>0))return;const x0=xOf(st[k]),x1=xOf(st[k]+s.tlen),cur=k===ck;
     if(cur&&!S.fine){c.fillStyle='rgba(12,14,19,0.42)';if(x0>0)c.fillRect(0,RU,x0,H-RU);if(x1<W)c.fillRect(x1,RU,W-x1,H-RU)}
     c.strokeStyle=cur?'#ffffff':'rgba(255,255,255,0.35)';c.lineWidth=cur?2:1.5;rr(c,x0+1,RU+3,x1-x0-2,H-RU-6,10);c.stroke();
-    if(cur&&S.fine){c.fillStyle='#fff';const hy=(RU+H)/2-20;rr(c,x1-5,hy,10,40,5);c.fill()}});
+    if(cur){c.fillStyle='#fff';const hy=(RU+H)/2-20;for(const hx of [x0+1,x1-1]){if(hx<-6||hx>W+6)continue;rr(c,hx-5,hy,10,40,5);c.fill()}}});
   // automation lines: simple mode shows volume and bass like Spotify, fine-tune shows the chosen lane with its points
   const lanes=S.fine?(S.lane==='loops'?[]:[S.lane]):['vol','low'];
   for(const q of lanes){const L=LN[q];
@@ -1311,7 +1311,7 @@ cv.addEventListener('pointerdown',e=>{
   const bk=curIn(),B=S.songs[bk],ent=selIdx().map(kk=>S.songs[kk].entry);
   const base={r,k,x0:x,y0:y,t0:t,e:ent,in0:S.songs[k].inBar,va:S.va,vb:S.vb};
   if(S.fine){
-    if(B&&B.tlen>0&&S.lane!=='loops'&&!hit(r,x,y)){const X1=xOf(start(bk)+B.tlen);if(Math.abs(x-X1)<13){snap();drag={edge:'R',k:bk,t0:t,e0:B.entry,l0:B.tlen};return}}
+    if(B&&B.tlen>0&&S.lane!=='loops'&&!hit(r,x,y)){const X0=xOf(start(bk)),X1=xOf(start(bk)+B.tlen);if(Math.abs(x-X1)<13){snap();drag={edge:'R',k:bk,t0:t,e0:B.entry,l0:B.tlen};return}if(Math.abs(x-X0)<13){snap();drag={edge:'S',k:bk,t0:t,n:0};return}}
     if(S.lane==='loops'){drag=Object.assign({tap:true,loop:true},base);return}
     const h=hit(r,x,y);
     if(h){const now=performance.now();
@@ -1325,6 +1325,7 @@ const ix1=()=>selIdx()[1];
 let HOV=null; // fine-tune guide: a vertical line at the pointer with the exact time and values
 cv.addEventListener('pointermove',e=>{if(!S.fine||S.lane==='loops'){if(HOV){HOV=null;draw()}return}const[x,y]=local(e);HOV={x,y};if(!drag)draw()});
 cv.addEventListener('pointerleave',()=>{if(HOV){HOV=null;draw()}});
+cv.addEventListener('pointermove',e=>{if(drag)return;const bk=curIn(),B=S.songs[bk];let c='';if(B&&B.tlen>0&&S.lane!=='loops'){const[x]=local(e),X0=xOf(start(bk)),X1=xOf(start(bk)+B.tlen);if(Math.abs(x-X0)<13||Math.abs(x-X1)<13)c='ew-resize'}if(cv.style.cursor!==c)cv.style.cursor=c});
 cv.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)||!drag)return;const[x,y]=local(e);ptrs.set(e.pointerId,{x,y});
   if(drag.pinch){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()];const q=drag.d0/(Math.abs(a.x-b.x)||1);const w=Math.max(2,Math.min(600,(drag.vb-drag.va)*q));const f=(drag.cx-drag.va)/(drag.vb-drag.va);S.va=drag.cx-f*w;S.vb=S.va+w;if(!S.fine)return clampSz();dirty=true;draw();return}
@@ -1639,7 +1640,7 @@ function spRender(){
 
 // demo loops: synthesized drum & bass, no copyrighted audio
 let demoBusy=null;
-async function demo(quiet){
+async function demo(quiet){if(S.kind==='lab'&&!quiet)return toast('Go back to your mix first (← Back to my mix).');
   if(demoBusy)return demoBusy;
   return demoBusy=(async()=>{
   stop();if(!quiet)toast('Loading the demo mix…');
