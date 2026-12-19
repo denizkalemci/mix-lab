@@ -131,7 +131,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <main>
 
 <!-- ARRANGE -->
-  <div id="labBar" hidden class="labbar card"><div class="tools"><b>🧪 Transition Lab: <span id="labName"></span></b><span class="rate" id="labRate"></span><span class="grow"></span><button class="sm pri" id="labBack">← Back to my mix</button></div><p class="hint" id="labHint" style="margin:4px 0"></p><textarea id="labNotes" rows="2" placeholder="Notes about this transition" aria-label="Lab notes" style="width:100%"></textarea></div>
+  <div id="labBar" hidden class="labbar card"><div class="tools"><b>🧪 Transition Lab: <span id="labName"></span></b><span class="rate" id="labRate"></span><span class="grow"></span><button class="sm pri" id="labTr">⇄ Edit transition</button><button class="sm" id="labSw1">⇅ Swap 1 ↔ 2</button><button class="sm" id="labSw2">⇅ Swap 2 ↔ 3</button><button class="sm" id="labBack">← Back to my mix</button></div><p class="hint" id="labHint" style="margin:4px 0"></p><textarea id="labNotes" rows="2" placeholder="Notes about this transition" aria-label="Lab notes" style="width:100%"></textarea></div>
 <section id="arr">
   <div class="tools" style="margin-bottom:10px"><select id="mixSel" aria-label="Your saved mixes" style="width:auto;flex:1 1 180px;max-width:320px"></select><input type="text" id="mixName" aria-label="Mix name" style="width:auto;flex:1 1 140px;max-width:220px"><button class="sm" id="mixNew">+ New mix</button><button class="sm" id="mixDup">Duplicate</button><button class="sm" id="mixDel">Delete mix</button></div>
   <h2 id="mixTitle">Your mix</h2>
@@ -273,7 +273,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=41"></script>
+<script src="js/app.js?v=42"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>
