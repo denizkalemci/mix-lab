@@ -1505,7 +1505,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56;
+const EXPORT_GAIN=0.56,APP_VER=51;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1721,6 +1721,7 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
+{const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
 window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
 $('#labNew').onclick=labNew;$('#labBack').onclick=labBack;$('#labChain').onclick=labChain;
