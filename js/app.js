@@ -782,7 +782,7 @@ $('#autoMix').onclick=()=>autoMix($('#autoMode').value==='all');
 let AUTOV=[],AUTOI=0;
 function autoVUI(){const el=$('#autoVers');if(!el)return;el.hidden=AUTOV.length<2;el.innerHTML=AUTOV.length<2?'':'<span class="hint" style="margin:0">Auto mix versions</span>'+AUTOV.map((v,i)=>`<button class="sm ${i===AUTOI?'on':''}" data-av="${i}">${i+1}${v.clash?' · '+v.clash+' clash'+(v.clash>1?'es':''):' · keys match'}</button>`).join('')}
 $('#autoVers').onclick=e=>{const b=e.target.closest('[data-av]');if(!b)return;const i=+b.dataset.av;if(i===AUTOI)return;snap();S.songs=JSON.parse(AUTOV[i].songs);AUTOI=i;autoVUI();fixSel();renderAll();changed();toast('Auto mix version '+(i+1)+': '+S.songs.map(s=>s.name.slice(0,14)).join(' → '))};
-function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)},S.songs[a].uid)}
+function moveSongIdx(a,b){if(a===b||b<0||b>=S.songs.length)return;reorder(()=>{const[s]=S.songs.splice(a,1);S.songs.splice(b,0,s)},S.kind==='lab'?null:S.songs[a].uid)}
 // move one song; everything else keeps its place in the mix (and its transitions). Falls back to the old way if the order can't allow it
 function reorderKeep(fn,mv){const abs=Object.fromEntries(S.songs.map((s,k)=>[s.uid,start(k)]));const snapS=JSON.stringify(S.songs);
   memoAll();const k0=S.songs.findIndex(s=>s.uid===mv);if(k0>0&&S.songs[k0].tlen>0)clearRows(k0,genIds(k0));
