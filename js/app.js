@@ -109,15 +109,16 @@ function schedLane(param,p,d,map,off,from,to,t0){
 }
 function makeIR(ctx){const sr=ctx.sampleRate,n=Math.floor(sr*2.4),b=ctx.createBuffer(2,n,sr);for(let c=0;c<2;c++){const a=b.getChannelData(c);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
 function graph(ctx,offline){
-  const master=ctx.createGain();master.gain.value=0.85*(offline?1:Math.pow(S.master??1,2)); // exports always use the same level; the slider is for listening only
-  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-8;comp.knee.value=6;comp.ratio.value=10;comp.attack.value=0.003;comp.release.value=0.2;
+  const master=ctx.createGain();master.gain.value=offline?EXPORT_GAIN:0.85*Math.pow(S.master??1,2); // exports always use the same level (about -14 LUFS per song); the slider is for listening only
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-10;comp.knee.value=10;comp.ratio.value=2;comp.attack.value=0.01;comp.release.value=0.25;// gentle glue only: a hard compressor flattened the drums
   if(S.bassMono){// bass mono: below ~150 Hz both channels are summed so two basslines don't smear across the stereo field
     const xo=(t)=>{const a=ctx.createBiquadFilter(),b=ctx.createBiquadFilter();a.type=b.type=t;a.frequency.value=b.frequency.value=150;a.Q.value=b.Q.value=-3.0103;// Web Audio takes lowpass/highpass Q in dB: -3 dB = Butterworth, so the two halves sum flat
     a.connect(b);return[a,b]};
     const[l1,l2]=xo('lowpass'),[h1,h2]=xo('highpass'),mono=ctx.createGain();mono.channelCount=1;mono.channelCountMode='explicit';mono.channelInterpretation='speakers';
     master.connect(l1);l2.connect(mono);mono.connect(comp);master.connect(h1);h2.connect(comp)}else master.connect(comp);
   // a fast limiter after the glue compressor keeps peaks under 0 dB (the compressor alone let transients through)
-  const lim=ctx.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.001;lim.release.value=0.08;comp.connect(lim);lim.connect(ctx.destination);
+  // live: a fast compressor keeps peaks under 0 dB. Exports skip it: renderRange runs a clean look-ahead limiter on the rendered audio instead
+  if(offline)comp.connect(ctx.destination);else{const lim=ctx.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.001;lim.release.value=0.08;comp.connect(lim);lim.connect(ctx.destination)}
   // echo: stereo ping-pong, band-limited like a tape echo so repeats get darker and thinner instead of ringing harshly
   const echoIn=ctx.createGain(),dt=S.echo*60/mBpm(),dL=ctx.createDelay(4),dR=ctx.createDelay(4);dL.delayTime.value=dt;dR.delayTime.value=dt;
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=250;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3800;lp.Q.value=0.5;
@@ -1503,7 +1504,25 @@ function changed(){
 // ---------- export ----------
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
-async function renderRange(from,to,onChunk,prog){
+// exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
+const EXPORT_GAIN=0.56;
+// look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
+// Linked stereo, latency compensated, works across chunks.
+function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
+  const dl=[new Float32Array(La),new Float32Array(La)],hb=new Float32Array(La+1);let wp=0,sum=La,g=1,n=0,drop=La;
+  // sliding minimum of the needed gain over the next La samples (monotonic deque)
+  const dqV=new Float32Array(La+2),dqI=new Float64Array(La+2);let qh=0,qt=0;const cap=La+2;
+  for(let i=0;i<=La;i++)hb[i]=1;
+  function step(l,r,oL,oR,o){const a=Math.max(Math.abs(l),Math.abs(r)),need=a>ceil?ceil/a:1;
+    while(qt!==qh&&dqV[(qt-1+cap)%cap]>=need)qt=(qt-1+cap)%cap;dqV[qt]=need;dqI[qt]=n;qt=(qt+1)%cap;
+    while(dqI[qh]<=n-La-1)qh=(qh+1)%cap;const h=dqV[qh];
+    const bi=n%La;sum+=h-hb[bi];hb[bi]=h;const avg=Math.min(1,sum/La);
+    g=Math.min(avg,g*rc+(1-rc));
+    const di=n%La,xl=dl[0][di],xr=dl[1][di];dl[0][di]=l;dl[1][di]=r;n++;
+    if(drop>0){drop--;return o}oL[o]=xl*g;oR[o]=xr*g;return o+1}
+  return{run(L,R){const oL=new Float32Array(L.length),oR=new Float32Array(L.length);let o=0;for(let i=0;i<L.length;i++)o=step(L[i],R[i],oL,oR,o);return[oL.subarray(0,o),oR.subarray(0,o)]},
+    flush(){const z=new Float32Array(La);return this.run(z,z)}}}
+async function renderRange(from,to,onChunk,prog){const LIM=makeLimiter(44100);const raw=onChunk||(async()=>{});prog=prog||(()=>{});onChunk=async([L,R])=>{const o=LIM.run(L,R);if(o[0].length)await raw(o)};
   // render [from,to) in chunks of 32 bars; 4 bars of warm-up are rendered and dropped so filters and echoes carry over
   const sr=44100,PRE=4,CH=32,k2=spb();
   for(let a=from;a<to;a+=CH){
@@ -1520,6 +1539,7 @@ async function renderRange(from,to,onChunk,prog){
     await onChunk([out.getChannelData(0).subarray(skip),out.getChannelData(1).subarray(skip)]);
     prog((b-from)/(to-from));
   }
+  const tail=LIM.flush();if(tail[0].length)await raw(tail);
 }
 // where the mix really goes quiet: each song ends at the earliest of its trim end, its audible end and the point its volume line drops to zero for good
 function soundEnd(){let m=0;S.songs.forEach((s,k)=>{const g=segs(k);if(!g.length)return;let e=g[g.length-1].t1;const o=start(k);
