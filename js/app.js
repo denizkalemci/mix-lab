@@ -214,7 +214,7 @@ const pkey=k=>{const s=S.songs[k],r=ratio(k),P=pitchOf(k),q=r/P;return s.songId+
 function playable(k){
   const s=S.songs[k],e=PB.get(pkey(k));const r=ratio(k),P=pitchOf(k),q=r/P;
   if(e){e.used=Date.now();return e.lock?{buf:e.buf,sec:x=>(s.offset+x*sBar(k))/q,rate:P}:{buf:e.buf,sec:x=>s.offset+x*sBar(k),rate:r}}
-  const raw=PB.get(s.songId+'@raw');if(raw){raw.used=Date.now();return{buf:raw.buf,sec:x=>s.offset+x*sBar(k),rate:r}}
+  const raw=s.semi?null:PB.get(s.songId+'@raw');if(raw){raw.used=Date.now();return{buf:raw.buf,sec:x=>s.offset+x*sBar(k),rate:r}}
   return null;
 }
 function prep(k){
