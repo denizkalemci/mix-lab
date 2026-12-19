@@ -1085,7 +1085,7 @@ function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#labTr').onclick=()=>{fixSel();const n=S.songs.length;if(n>=2)openTrans(1,n===3)};
-const labSwap=a=>{if(S.songs.length<a+2)return;snap();moveSongIdx(a+1,a);fixSel();renderAll();changed();toast('Order: '+S.songs.map(s=>s.name).join(' → '))};
+const labSwap=a=>{if(S.songs.length<a+2)return;snap();reorder(()=>{const[x]=S.songs.splice(a+1,1);S.songs.splice(a,0,x)});fixSel();renderAll();changed();toast('Order: '+S.songs.map(s=>s.name).join(' → '))};
 $('#labSw1').onclick=()=>labSwap(0);$('#labSw2').onclick=()=>labSwap(1);
 $('#vLab').onclick=()=>{setView('arrange');setTimeout(()=>document.getElementById('labsec')?.scrollIntoView({behavior:'smooth'}),50)};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
