@@ -1085,7 +1085,10 @@ function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#labTr').onclick=()=>{fixSel();const n=S.songs.length;if(n>=2)openTrans(1,n===3)};
-const labSwap=a=>{if(S.songs.length<a+2)return;snap();reorder(()=>{const[x]=S.songs.splice(a+1,1);S.songs.splice(a,0,x)});fixSel();renderAll();changed();toast('Order: '+S.songs.map(s=>s.name).join(' → '))};
+// swap songs a and a+1 in place: each takes the other's place in time; the transition (box, preset, points) stays where it is
+const BOXK=['entry','tlen','tr','vers','vcur','customSave','dropSave','mypre','x2','lmode','dpick','tri','lanes','loops'];
+const labSwap=a=>{if(S.songs.length<a+2)return;snap();const P=S.songs[a],Q=S.songs[a+1];
+  for(const key of BOXK){const t=P[key];P[key]=Q[key];Q[key]=t}S.songs.forEach(x=>{x.outU=null});S.songs[a]=Q;S.songs[a+1]=P;fixSel();renderAll();changed();toast('Order: '+S.songs.map(s=>s.name).join(' → '))};
 $('#labSw1').onclick=()=>labSwap(0);$('#labSw2').onclick=()=>labSwap(1);
 $('#vLab').onclick=()=>{setView('arrange');setTimeout(()=>document.getElementById('labsec')?.scrollIntoView({behavior:'smooth'}),50)};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
@@ -1715,7 +1718,7 @@ function hsb(el,get,set){const th=el.firstElementChild;let dr=null;
   el.addEventListener('pointermove',e=>{if(!dr)return;const[,,a,b]=get(),w=b-a,na=dr.a0+(e.clientX-dr.x0)/dr.rw*dr.tw;set(na,na+w)});
   const end=()=>{dr=null};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);return upd}
 var ovSbU=hsb($('#ovSb'),()=>{const[a,b]=ovRange(),end=Math.max(16,mixEnd()+2);return[Math.min(-1,a),Math.max(end,b),a,b]},(a,b)=>{const end=Math.max(16,mixEnd()+2),w=b-a;a=Math.max(-1,Math.min(end-w,a));S.ova=a;S.ovb=a+w;drawOv()});
-const trLim=()=>{if(!S.fine&&S.sz){const w=trWin();if(w)return baseWin(w)}return[Math.min(0,S.va),Math.max(mixEnd()+4,S.vb)]};
+const trLim=()=>{if(!S.fine&&S.sz){const w=trWin();if(w)return baseWin(w)}const w=trWin(),bw=w?baseWin(w):[0,0];return[Math.min(-4,bw[0]),Math.max(mixEnd()+4,bw[1])]};
 var trSbU=hsb($('#trSb'),()=>{const[lo,hi]=trLim();return[Math.min(lo,S.va),Math.max(hi,S.vb),S.va,S.vb]},(a,b)=>{const[lo,hi]=trLim(),w=b-a;a=Math.max(lo,Math.min(hi-w,a));S.va=a;S.vb=a+w;if(!S.fine&&S.sz)clampSz();dirty=true;draw()});
 // snap size for moving and sliding songs: auto (by zoom), a fixed step, or off (free). Shift always gives a beat in auto.
 const snapQ=(e,auto)=>{const v=S.snap??'auto';if(v==='auto')return e.shiftKey?0.25:auto;return +v};
