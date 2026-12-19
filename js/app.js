@@ -433,7 +433,7 @@ async function loadLib(){
 function camShift(c,n){if(!c||!n)return c;const num=parseInt(c),l=c.slice(-1);return(((num-1+7*n)%12+12)%12+1)+l}
 function keyOf(k){const r=recOf(k),s=S.songs[k];return r?.key?.camelot?camShift(r.key.camelot,s?.semi||0):null}
 // smallest shift (±1, ±2 semitones) that makes song k's key work with the song before
-function fixSemi(k){const a=keyOf(outOf(k)),r=recOf(k);if(!a||!r?.key)return null;for(const n of[1,-1,2,-2]){const t=(S.songs[k].semi||0)+n;if(Math.abs(t)<=3&&keyOk(a,camShift(r.key.camelot,t)))return n}return null}
+function fixSemi(k,j){if(j==null)j=outOf(k);const a=keyOf(j),r=recOf(k);if(!a||!r?.key)return null;for(const n of[1,-1,2,-2,3,-3]){const t=(S.songs[k].semi||0)+n;if(Math.abs(t)<=3&&keyOk(a,camShift(r.key.camelot,t)))return n}return null}
 const clearTri=k=>{[k,k+1].forEach(i=>{if(S.songs[i])S.songs[i].tri=null})};
 function keyName(k){const c=keyOf(k),n=KEYLIST.find(x=>x[0]===c);return n?n[1]:''}
 function camNum(k){return k&&+String(k).slice(0,-1)}
@@ -824,8 +824,8 @@ const LADDER=[1,2,4,8,12,16,24,32,48,64,96,128];
 function renderTr(){
   const ix=selIdx();if(ix.length<2)return;const k=curIn(),B=S.songs[k];
   $('#trSub').textContent='Transition '+k+' of '+(S.songs.length-1)+(ix.length>2?' · triple drop':'');
-  const head=(kk)=>{const s=S.songs[kk],rc=recOf(kk),r=ratio(kk),pct=(r-1)*100,ok=kk>0&&keyOk(keyOf(outOf(kk)),keyOf(kk));
-    return `<div class="shead" style="--sc:${COLS[kk%3]}" data-k="${kk}"><i></i><div class="t"><b>${esc(s.name)}</b><span>${s.bpm} BPM${Math.abs(pct)>0.05?` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`:''}${kk>0&&s.inBar?` · comes in at its bar ${+(+s.inBar).toFixed(2)}`:''}</span></div><span class="key ${ok?'ok':''}">${esc(keyOf(kk)||'?')}${s.semi?` (${s.semi>0?'+':''}${s.semi})`:''}</span>${kk>0&&!ok&&keyOf(kk)&&keyOf(outOf(kk))&&fixSemi(kk)!=null?`<button class="xs fixk" data-a="fixkey" aria-label="Shift this song's key to match">Fix key</button>`:''}${s.semi?`<button class="xs" data-a="unsemi" aria-label="Undo the key shift">↺</button>`:''}<button class="xs ${s.mute?'on':''}" data-a="mute" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-a="solo" aria-label="Solo ${esc(s.name)}">S</button></div>`};
+  const head=(kk)=>{const s=S.songs[kk],rc=recOf(kk),r=ratio(kk),pct=(r-1)*100,ck=curIn(),pt=kk===ck?outOf(ck):kk===outOf(ck)?ck:kk>0?outOf(kk):null,ok=pt!=null&&keyOk(keyOf(pt),keyOf(kk));
+    return `<div class="shead" style="--sc:${COLS[kk%3]}" data-k="${kk}"><i></i><div class="t"><b>${esc(s.name)}</b><span>${s.bpm} BPM${Math.abs(pct)>0.05?` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`:''}${kk>0&&s.inBar?` · comes in at its bar ${+(+s.inBar).toFixed(2)}`:''}</span></div><span class="key ${ok?'ok':''}">${esc(keyOf(kk)||'?')}${s.semi?` (${s.semi>0?'+':''}${s.semi})`:''}</span>${pt!=null&&!ok&&keyOf(kk)&&keyOf(pt)?`<button class="xs fixk" data-a="fixkey" data-fk="${pt}" aria-label="Shift this song's key to match ${esc(S.songs[pt].name)}" title="Shift this song's key to match ${esc(S.songs[pt].name)}">Fix key</button>`:''}${s.semi?`<button class="xs" data-a="unsemi" aria-label="Undo the key shift">↺</button>`:''}<button class="xs ${s.mute?'on':''}" data-a="mute" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-a="solo" aria-label="Solo ${esc(s.name)}">S</button></div>`};
   $('#headTop').innerHTML=head(ix[0]);$('#headBot').innerHTML=ix.slice(1).map(head).join('');
   $('#lenTxt').textContent=B.tlen+' bar'+(B.tlen===1?'':'s');
   const last=ix[ix.length-1];
@@ -1076,7 +1076,7 @@ $('#phrase').onclick=()=>{S.phrase=!S.phrase;renderTr();save();toast(S.phrase?'P
 $('#vround').onclick=()=>{S.vround=!S.vround;renderTr();save();toast(S.vround?'Points snap to round values: whole dB for EQ, 5% steps for the rest. Hold Alt for free.':'Points no longer snap to round values.')};
 $('#follow').onclick=()=>{S.follow=!S.follow;renderTr();save();toast(S.follow?'Points now move with a song when you slide it.':'Points now stay put when you slide a song.')};
 $('#heads').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const k=+b.closest('[data-k]').dataset.k,s=S.songs[k],a=b.dataset.a;
-  if(a==='fixkey'||a==='unsemi'){snap();const was=keyOf(k);s.semi=a==='unsemi'?0:(s.semi||0)+fixSemi(k);restart();renderTr();changed();return toast(a==='unsemi'?'Key shift removed.':s.name+' moved '+(s.semi>0?'up ':'down ')+Math.abs(s.semi)+' semitone'+(Math.abs(s.semi)>1?'s':'')+': '+was+' → '+keyOf(k)+'.')}s[a]=!s[a];b.classList.toggle('on',s[a]);msLive();save()});
+  if(a==='fixkey'||a==='unsemi'){const fk=b.dataset.fk!=null?+b.dataset.fk:outOf(k),n=a==='fixkey'?fixSemi(k,fk):0;if(a==='fixkey'&&n==null)return toast('No shift of up to 3 semitones makes '+keyOf(k)+' work with '+keyOf(fk)+'. Try Fix key on the other song.');snap();const was=keyOf(k);s.semi=a==='unsemi'?0:(s.semi||0)+n;restart();renderTr();changed();return toast(a==='unsemi'?'Key shift removed.':s.name+' moved '+(s.semi>0?'up ':'down ')+Math.abs(s.semi)+' semitone'+(Math.abs(s.semi)>1?'s':'')+': '+was+' → '+keyOf(k)+'.')}s[a]=!s[a];b.classList.toggle('on',s[a]);msLive();save()});
 $('#trPlay').onclick=()=>{if(live){stop();return}const w=trWin();if(!w)return;if(S.play<w[0]-8||S.play>w[1]+4)S.play=w[0]-4;play()};
 function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least two songs to the mix first.');S.view='arrange'}
   if(S.view!=='trans'&&document.body.classList.contains('bigtr')){document.body.classList.remove('bigtr');const be=$('#bigEd');if(be)be.textContent='⤢ Big editor'}
