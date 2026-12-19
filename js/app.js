@@ -794,6 +794,15 @@ function lineUpDrops(ia,ib,kk,q){
 $('#dropBtn').onclick=()=>lineUpDrops();
 $('#triBtn').onclick=()=>{const ix=selIdx();if(ix.length===3)openTrans(ix[1]);else openTrans(ix[1],true)};
 $('#trReset').onclick=()=>{const w=trWin();if(!w)return;S.play=w[0]-4;if(live){stop(true);S.play=w[0]-4;play()}else{draw();drawOv()}};
+// grow (n>0) or shrink (n<0) a transition at its start: the new song comes in earlier, playing from earlier in itself,
+// so both songs stay lined up exactly as they are and nothing after the box moves. Returns the bars actually changed.
+function growStart(k,n){const B=S.songs[k];if(!(k>0)||!n)return 0;if(B.lock){toast(B.name+' is locked in place.');return 0}
+  n=Math.min(n,B.entry);n=Math.max(n,-(B.tlen-1));if(!n)return 0;
+  const dep=[k,...insOf(k).filter(m=>m!==k)].map(m=>({m,ids:genIds(m)}));dep.forEach(q=>clearRows(q.m,q.ids));
+  for(const q of KEYS)B.lanes[q].forEach(p=>{p[0]+=n});B.loops.forEach(l=>{l.at+=n});
+  B.entry-=n;B.inBar-=n;B.tlen+=n;const N=S.songs[k+1];if(N)N.entry+=n;
+  dep.forEach(q=>genRows(q.m,q.ids));B.vcur=-1;return n}
+$('#lenEarly').onclick=()=>{const k=curIn();if(k==null)return;snap();const got=growStart(k,4);if(!got){hist.pop();return toast('The transition cannot start any earlier.')}fitView();changed();toast('The transition now starts '+got+' bars earlier. Both songs stay lined up.')};
 $('#lenDn').onclick=()=>stepLen(-1);$('#lenUp').onclick=()=>stepLen(1);
 function stepLen(dir){const k=curIn();if(k==null)return;const B=S.songs[k];const nv=dir>0?(LADDER.find(v=>v>B.tlen)??B.tlen):([...LADDER].reverse().find(v=>v<B.tlen)??B.tlen);
   if(nv===B.tlen)return;snap();boxEdit(k,b=>{b.tlen=nv});fitView();changed()}
@@ -1217,6 +1226,7 @@ cv.addEventListener('pointerdown',e=>{
       if(lastTap.pt===h.pt&&now-lastTap.t<350){snap();h.pts.forEach(p=>delPt(k,p,true));markCustom(S.lane);selPt=null;showSel();changed();lastTap={t:0,pt:null};drag=null;return}
       lastTap={t:now,pt:h.pt};snap();selPt=h.pt;selRow=r;drag={h,r,k,moved:false};showSel();dirty=true;draw();return}
     drag=Object.assign({tap:true},base);return}
+  if(B&&B.tlen>0){const X0=xOf(start(bk)),X1=xOf(start(bk)+B.tlen);if(Math.abs(x-X1)<14){snap();drag={edge:'R',k:bk,t0:t,e0:B.entry,l0:B.tlen};return}if(Math.abs(x-X0)<14){snap();drag={edge:'S',k:bk,t0:t,n:0};return}}
   drag=Object.assign({tap:true,simple:true},base);
 });
 const ix1=()=>selIdx()[1];
@@ -1231,6 +1241,7 @@ cv.addEventListener('pointermove',e=>{
   const q=e.shiftKey?0.25:1;
   if(drag.edge){const d=Math.round((tOf(x)-drag.t0)/q)*q,B=S.songs[drag.k];
     if(drag.edge==='R'){const nl=Math.max(1,drag.l0+d);if(nl!==B.tlen)boxEdit(drag.k,b=>{b.tlen=nl})}
+    else if(drag.edge==='S'){const want=-d,got=growStart(drag.k,want-drag.n);drag.n+=got}
     else{const dd=Math.min(d,drag.l0-1),ne=Math.max(0,drag.e0+dd);if(ne!==B.entry)boxEdit(drag.k,b=>{b.tlen=drag.l0-(ne-drag.e0);b.entry=ne})}
     drag.moved=true;dirty=true;draw();$('#sel').textContent='Transition: '+B.tlen+' bars, from bar '+(+start(drag.k).toFixed(2));$('#lenTxt').textContent=B.tlen+' bars';return}
   if(drag.box){const d=Math.round((tOf(x)-drag.t0)/q)*q,B=S.songs[drag.k];if(!drag.move&&Math.abs(x-drag.x0)>6){drag.move=true;snap()}

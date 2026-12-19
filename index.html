@@ -162,9 +162,9 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div id="wrap"><canvas id="cv" aria-label="Stacked songs with the transition box"></canvas><button id="trPlay" class="stageplay" hidden>▶</button></div><div class="hsb" id="trSb"><i></i></div>
   <div id="sel"></div>
   <div id="simpleBox">
-    <div class="lenrow"><button class="sm" id="trReset" aria-label="Back to the start of the transition">⇤ Start</button><button class="round" id="lenDn" aria-label="Shorter transition">−</button><span id="lenTxt">16 bars</span><button class="round" id="lenUp" aria-label="Longer transition">+</button></div>
+    <div class="lenrow"><button class="sm" id="trReset" aria-label="Back to the start of the transition">⇤ Start</button><button class="sm" id="lenEarly" title="Start the transition 4 bars earlier, keeping both songs lined up">⇠ Start earlier</button><button class="round" id="lenDn" aria-label="Shorter transition">−</button><span id="lenTxt">16 bars</span><button class="round" id="lenUp" aria-label="Longer transition">+</button></div>
     <div class="lenrow szrow"><button class="round" id="szo" aria-label="Zoom out">−</button><span id="szTxt">Zoom</span><button class="round" id="szi" aria-label="Zoom in">+</button><button class="sm" id="szFit" hidden>Fit</button><button class="sm" id="bigEd">⤢ Big editor</button><select class="snapSel" aria-label="Snap size when sliding songs" style="width:auto"><option value="auto">Snap: auto</option><option value="1">Snap: 1 bar</option><option value="0.5">Snap: ½ bar</option><option value="0.25">Snap: 1 beat (¼)</option><option value="0.125">Snap: ½ beat (⅛)</option><option value="0.0625">Snap: ¼ beat (1/16)</option><option value="0">Snap: off</option></select></div>
-    <p class="hint center">The frame stays still. Slide either song left or right to choose <b>where</b> they meet. Use − + to make the transition longer or shorter (it grows at the end). The faded part of a song is what comes before it starts playing.</p>
+    <p class="hint center">The frame stays still. Slide either song left or right to choose <b>where</b> they meet. Drag the box edges, or use − + and ⇠ Start earlier, to make the transition longer or shorter. The faded part of a song is what comes before it starts playing.</p>
   </div>
   <div id="headBot"></div>
   </div>
@@ -264,7 +264,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=36"></script>
+<script src="js/app.js?v=37"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>
