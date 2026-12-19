@@ -47,17 +47,17 @@ function save(){S.savedAt=Date.now();if(!S.mixId){S.mixId=uid();S.mixName=S.mixN
     $('#saveInfo').textContent='Saved on this device at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'},400)}
 // ---------- saved mixes ----------
 let MIXES=[];
-async function mixMeta(){let m=(await dbGet('kv','mixes'))||[];const i=m.findIndex(x=>x.id===S.mixId);const row={id:S.mixId,name:S.mixName||'Mix',t:Date.now(),n:S.songs.length};if(i<0)m.push(row);else m[i]=row;MIXES=m;await dbPut('kv',m,'mixes');mixUI2()}
-function mixUI2(){const sel=$('#mixSel');if(!sel)return;sel.innerHTML=MIXES.map(x=>`<option value="${esc(x.id)}" ${x.id===S.mixId?'selected':''}>${esc(x.name)} · ${x.n} song${x.n===1?'':'s'}</option>`).join('');if(document.activeElement!==$('#mixName'))$('#mixName').value=S.mixName||'';$('#mixDel').disabled=MIXES.length<2}
+async function mixMeta(){let m=(await dbGet('kv','mixes'))||[];const i=m.findIndex(x=>x.id===S.mixId);const row={id:S.mixId,name:S.mixName||'Mix',t:Date.now(),n:S.songs.length,kind:S.kind||'mix'};if(S.kind==='lab')Object.assign(row,labRow(S));if(i<0)m.push(row);else m[i]=row;MIXES=m;await dbPut('kv',m,'mixes');mixUI2()}
+function mixUI2(){const sel=$('#mixSel');if(!sel)return;sel.innerHTML=(S.kind==='lab'?'<option selected disabled>🧪 Lab open: pick a mix to go back</option>':'')+MIXES.filter(x=>x.kind!=='lab').map(x=>`<option value="${esc(x.id)}" ${x.id===S.mixId?'selected':''}>${esc(x.name)} · ${x.n} song${x.n===1?'':'s'}</option>`).join('');if(document.activeElement!==$('#mixName'))$('#mixName').value=S.mixName||'';$('#mixDel').disabled=MIXES.filter(x=>x.kind!=='lab').length<2||S.kind==='lab';renderLab()}
 async function flushMix(){clearTimeout(svT);S.savedAt=Date.now();const j=JSON.stringify(S);await dbPut('kv',j,'project');await dbPut('kv',j,'mix:'+S.mixId);await mixMeta()}
 async function loadMix(str,keepView){stop();const j=migrate(JSON.parse(str));const fresh={v:2,songs:[],mixBpm:0,keyLock:true,loud:true,echo:0.75,view:'arrange',sel:[],pair:0,lane:'vol',play:0,va:0,vb:32,loop:false,fine:false,follow:false,openRow:null,ova:null,ovb:null,asel:null,savedAt:0};
-  S=Object.assign(fresh,j);S.view='arrange';hist=[];fut=[];fixSel();setView('arrange');renderAll();mixUI();changed();$('#mvol').value=Math.round((S.master??1)*100)}
+  S=Object.assign(fresh,j);if(S.kind!=='lab')try{localStorage.setItem('mixlab_lastmix',S.mixId||'')}catch(e){}S.view='arrange';hist=[];fut=[];fixSel();setView('arrange');renderAll();mixUI();changed();$('#mvol').value=Math.round((S.master??1)*100)}
 $('#mixSel').onchange=async e=>{const id=e.target.value;if(id===S.mixId)return;await flushMix();const str=await dbGet('kv','mix:'+id);if(!str)return toast('That mix could not be found.');await loadMix(str);toast('Opened '+S.mixName+'.')};
-$('#mixNew').onclick=async()=>{await flushMix();const n=MIXES.length+1;await loadMix(JSON.stringify({v:2,songs:[],mixId:uid(),mixName:'Mix '+n,master:S.master??1,keyLock:S.keyLock,loud:S.loud}));toast('New empty mix. Add songs from Your songs below.')};
+$('#mixNew').onclick=async()=>{await flushMix();const n=MIXES.filter(x=>x.kind!=='lab').length+1;await loadMix(JSON.stringify({v:2,songs:[],mixId:uid(),mixName:'Mix '+n,master:S.master??1,keyLock:S.keyLock,loud:S.loud}));toast('New empty mix. Add songs from Your songs below.')};
 $('#mixDup').onclick=async()=>{await flushMix();const c=JSON.parse(JSON.stringify(S));c.mixId=uid();c.mixName=(S.mixName||'Mix')+' copy';await loadMix(JSON.stringify(c));toast('Made a copy. Changes here leave the original alone.')};
 $('#mixName').onchange=e=>{S.mixName=e.target.value.trim()||S.mixName;save()};
-$('#mixDel').onclick=async()=>{const b=$('#mixDel');if(MIXES.length<2)return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.sure='';b.textContent='Delete mix'},2500);return}
-  b.dataset.sure='';b.textContent='Delete mix';const gone=S.mixId,name=S.mixName;MIXES=MIXES.filter(x=>x.id!==gone);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+gone);const nx=MIXES[0];const str=await dbGet('kv','mix:'+nx.id);await loadMix(str);toast('Deleted '+name+'. Your songs are still in Your songs.')};
+$('#mixDel').onclick=async()=>{const b=$('#mixDel');if(MIXES.filter(x=>x.kind!=='lab').length<2||S.kind==='lab')return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.sure='';b.textContent='Delete mix'},2500);return}
+  b.dataset.sure='';b.textContent='Delete mix';const gone=S.mixId,name=S.mixName;MIXES=MIXES.filter(x=>x.id!==gone);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+gone);const nx=MIXES.find(x=>x.kind!=='lab');const str=await dbGet('kv','mix:'+nx.id);await loadMix(str);toast('Deleted '+name+'. Your songs are still in Your songs.')};
 async function snapList(){const sn=(await dbGet('kv','snaps'))||[];$('#snaps').innerHTML=sn.length?sn.map((x,k)=>`<option value="${k}">${new Date(x.t).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'})}</option>`).join(''):'<option>No earlier versions yet</option>';$('#snapGo').disabled=!sn.length}
 $('#snapGo').onclick=async()=>{const sn=(await dbGet('kv','snaps'))||[];const x=sn[+$('#snaps').value];if(!x)return;snap();restore(x.s);toast('Restored the version from '+new Date(x.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.')};
 
@@ -315,6 +315,72 @@ async function keyReport(){const out=[],songs=[...LIB.values()].filter(r=>r.stat
   const txt='MIXLAB-KEYS '+JSON.stringify(out);let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(e){}
   if(!ok){const bl=new Blob([txt],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='mixlab-keys.txt';a.click()}
   const nm=out.filter(o=>o.mine).length;toast((ok?'Key report copied':'Key report saved as mixlab-keys.txt')+': '+out.length+' songs, '+nm+' set by hand. Paste or send it to Claude.')}
+// ---------- Transition Lab: 2-3 song sketches saved on their own (stored like mixes, kind 'lab') ----------
+const labSongs=d=>(d.songs||[]).map(s=>s.name);
+function labRow(d){const L=d.lab||{},sg=d.songs||[],last=sg[sg.length-1];return{songs:labSongs(d),tl:sg.length>1&&last?last.tlen:0,rate:L.rate||0,notes:L.notes||'',usedIn:L.usedIn||[],first:sg[0]?.songId||null,lastId:last?.songId||null}}
+const LABSEL=new Set();let LABADD=null;
+function labRange(){const n=S.songs.length;if(n<2)return null;const st=starts(),last=n-1;return[Math.max(0,st[1]-16),st[last]+(S.songs[last].tlen||16)+16]}
+async function labOpen(id){await flushMix();const str=await dbGet('kv','mix:'+id);if(!str)return toast('That lab transition could not be found.');await loadMix(str);
+  if(S.songs.length>=2)openTrans(S.songs.length===3?1:1,S.songs.length===3);window.scrollTo({top:0,behavior:'smooth'})}
+async function labNew(){await flushMix();const n=MIXES.filter(x=>x.kind==='lab').length+1;await loadMix(JSON.stringify({v:2,kind:'lab',songs:[],mixId:uid(),mixName:'Lab '+n,lab:{rate:0,notes:'',usedIn:[]},master:S.master??1,keyLock:S.keyLock,loud:S.loud}));toast('New lab transition. Add 2 or 3 songs from Your songs below.');document.getElementById('libsec')?.scrollIntoView({behavior:'smooth'})}
+async function labBack(){await flushMix();const id=localStorage.getItem('mixlab_lastmix');const m=MIXES.find(x=>x.id===id&&x.kind!=='lab')||MIXES.find(x=>x.kind!=='lab');if(!m)return $('#mixNew').click();await loadMix(await dbGet('kv','mix:'+m.id));toast('Back to '+S.mixName+'.')}
+// copy songs (with their points, versions and alignment) into a new lab entry; ix = indexes in the current mix
+async function sendToLab(ix){const st=starts(),map={};const songs=ix.map((k,i)=>{const n=JSON.parse(JSON.stringify(S.songs[k]));map[S.songs[k].uid]=n.uid=uid();n.lock=false;n.split=false;n.entry=i?st[k]-st[ix[i-1]]:0;return n});
+  songs.forEach(n=>{n.outU=n.outU&&map[n.outU]?map[n.outU]:null});songs[0].tlen=songs[0].tlen||16;
+  const d={v:2,kind:'lab',songs,mixId:uid(),mixName:songs.map(x=>x.name.replace(/\s*\(.*?\)\s*/g,'').slice(0,22)).join(' → '),lab:{rate:S.songs[ix[1]].rate||0,notes:'',usedIn:[S.mixId]},master:S.master??1,keyLock:S.keyLock,loud:S.loud,mixBpm:S.mixBpm,echo:S.echo,snap:S.snap};
+  await dbPut('kv',JSON.stringify(d),'mix:'+d.mixId);MIXES.push(Object.assign({id:d.mixId,name:d.mixName,t:Date.now(),n:songs.length,kind:'lab'},labRow(d)));await dbPut('kv',MIXES,'mixes');renderLab();return d}
+// put a lab transition into the current mix after song k. If song k is the lab's first song, the lab's other songs join it
+// (lined up on the same audio, its transition points copied over); otherwise all lab songs come in after song k. Nothing else moves.
+function insertLab(L,k){const ls=L.songs;if(ls.length<2)return 0;const st=starts(),map={};const lst=[0];for(let i=1;i<ls.length;i++)lst.push(lst[i-1]+ls[i].entry);
+  const N=k!=null&&k>=0?S.songs[k]:null,merge=N&&N.songId===ls[0].songId;let base,first;
+  if(merge){base=st[k]+(ls[0].inBar||0)-(N.inBar||0);map[ls[0].uid]=N.uid;first=1;
+    const sh=(ls[0].inBar||0)-(N.inBar||0),w0=lst[1]-1e-6,w1=Math.max(...ls.slice(1).map((x,i)=>lst[i+1]+(x.tlen||0)))+1e-6;
+    for(const q of KEYS){const add=ls[0].lanes[q].filter(p=>p[0]>=w0&&p[0]<=w1).map(p=>[p[0]+sh,...p.slice(1)]);if(!add.length)continue;N.lanes[q]=N.lanes[q].filter(p=>p[0]<w0+sh||p[0]>w1+sh).concat(add).sort((a,b)=>a[0]-b[0])}
+    N.end=null}
+  else{base=N?st[k]+Math.max(0,Math.round(songQuietEnd(k)-32-st[k])):0;first=0}
+  const abs=S.songs.map((s,j)=>({s,t:st[j],old:true}));
+  const add=ls.slice(first).map((c,i)=>{const n=JSON.parse(JSON.stringify(c));map[c.uid]=n.uid=uid();n.lock=false;return{s:n,t:base+lst[i+first],old:false}});
+  add.forEach(a=>{const u=a.s.outU;a.s.outU=u&&map[u]?map[u]:null});
+  const all=abs.concat(add).sort((x,y)=>x.t-y.t||(x.old===y.old?0:x.old?-1:1));if(abs.length&&all[0]!==abs[0]){all.splice(all.indexOf(abs[0]),1);all.unshift(abs[0])}
+  S.songs=all.map(a=>a.s);S.songs.forEach((s,j)=>{s.entry=j?Math.max(0,all[j].t-all[j-1].t):0});
+  add.forEach(a=>{const j=S.songs.indexOf(a.s);if(j>0&&!a.s.outU&&a.s.tlen>0)genRows(j,genIds(j))});return add.length}
+async function labMark(labId,mixId){const str=await dbGet('kv','mix:'+labId);if(!str)return;const d=JSON.parse(str);d.lab=d.lab||{};d.lab.usedIn=[...new Set([...(d.lab.usedIn||[]),mixId])];await dbPut('kv',JSON.stringify(d),'mix:'+labId);const r=MIXES.find(x=>x.id===labId);if(r)Object.assign(r,labRow(d));await dbPut('kv',MIXES,'mixes')}
+async function labAddTo(labId,mixId,after){const L=JSON.parse(await dbGet('kv','mix:'+labId));await flushMix();await loadMix(await dbGet('kv','mix:'+mixId));snap();
+  const k=after==='end'?S.songs.length-1:+after;const n=insertLab(L,k);fixSel();renderAll();changed();await labMark(labId,S.mixId);LABADD=null;
+  toast('Added '+n+' song'+(n>1?'s':'')+' from the lab to '+S.mixName+'. Everything else stayed where it was.')}
+async function labChain(){const rows=MIXES.filter(x=>x.kind==='lab'&&LABSEL.has(x.id));if(rows.length<2)return toast('Tick at least two lab transitions to chain.');
+  // order: start with one whose first song is no other's last song, then follow last song -> first song
+  let left=rows.slice(),cur=left.find(r=>!left.some(o=>o!==r&&o.lastId===r.first))||left[0];const ord=[];
+  while(cur){ord.push(cur);left=left.filter(r=>r!==cur);cur=left.find(r=>r.first===ord[ord.length-1].lastId)||left[0]}
+  await flushMix();const n=MIXES.filter(x=>x.kind!=='lab').length+1;await loadMix(JSON.stringify({v:2,songs:[],mixId:uid(),mixName:'Chain mix '+n,master:S.master??1,keyLock:S.keyLock,loud:S.loud}));
+  let joined=0;for(const r of ord){const L=JSON.parse(await dbGet('kv','mix:'+r.id));if(!S.songs.length){const map={};S.songs=L.songs.map(c=>{const x=JSON.parse(JSON.stringify(c));map[c.uid]=x.uid=uid();return x});S.songs.forEach(x=>{x.outU=x.outU&&map[x.outU]?map[x.outU]:null})}
+    else{if(S.songs[S.songs.length-1].songId===L.songs[0].songId)joined++;insertLab(L,S.songs.length-1)}}
+  fixSel();renderAll();changed();for(const r of ord)await labMark(r.id,S.mixId);LABSEL.clear();
+  toast('Built '+S.mixName+' from '+ord.length+' lab transitions'+(joined?' ('+joined+' joined on a shared song)':'')+'.')}
+function renderLab(){const el=$('#labList');if(!el)return;const labs=MIXES.filter(x=>x.kind==='lab').sort((a,b)=>b.t-a.t),mixes=MIXES.filter(x=>x.kind!=='lab'),isLab=S.kind==='lab';
+  $('#labBar').hidden=!isLab;if(isLab){$('#labName').textContent=S.mixName||'Lab';const L=S.lab||(S.lab={});if(document.activeElement!==$('#labNotes'))$('#labNotes').value=L.notes||'';
+    $('#labRate').innerHTML=[1,2,3,4,5].map(n=>`<button class="star ${n<=(L.rate||0)?'on':''}" data-lrate="${n}" aria-label="Rate ${n} of 5">${n<=(L.rate||0)?'★':'☆'}</button>`).join('');
+    $('#labHint').textContent=S.songs.length<2?'Add '+(2-S.songs.length)+' more song'+(S.songs.length===1?'':'s')+' from Your songs (up to 3).':S.songs.length+' songs. Edit it in Transitions; versions, A/B and Save as my preset all work here.'}
+  $('#labChain').disabled=LABSEL.size<2;
+  el.innerHTML=labs.length?labs.map(r=>{const used=(r.usedIn||[]).map(id=>MIXES.find(m=>m.id===id)).filter(Boolean);
+    return `<div class="item labrow ${r.id===S.mixId?'on':''}" data-lab="${esc(r.id)}"><label style="margin:0"><input type="checkbox" data-lsel="${esc(r.id)}" ${LABSEL.has(r.id)?'checked':''} aria-label="Pick for chain"></label>
+    <div class="t"><div><b>${esc(r.name)}</b>${r.rate?' <span class="hint" style="margin:0">'+'★'.repeat(r.rate)+'</span>':''}</div><div class="m">${(r.songs||[]).map(esc).join(' → ')||'no songs yet'}${r.tl?' · '+r.tl+' bars':''}${used.length?' · <span class="tag">used in '+used.map(m=>esc(m.name)).join(', ')+'</span>':''}</div>${r.notes?`<div class="m">${esc(r.notes.slice(0,120))}</div>`:''}
+    ${LABADD===r.id?`<div class="tools" style="margin-top:6px"><select data-lmix aria-label="Mix to add to" style="width:auto">${mixes.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select><select data-lpos aria-label="Where" style="width:auto"></select><button class="sm pri" data-lgo="${esc(r.id)}">Add</button><button class="sm" data-lcancel="1">Cancel</button></div>`:''}</div>
+    <button class="sm" data-laud="${esc(r.id)}" title="Open it and play the transition on a loop">▶ Audition</button><button class="sm" data-lopen="${esc(r.id)}">Open</button><button class="sm" data-ladd="${esc(r.id)}" ${r.n<2?'disabled':''}>+ Add to mix</button><button class="sm" data-lmp3="${esc(r.id)}" ${r.n<2?'disabled':''}>MP3</button><button class="xs" data-ldel="${esc(r.id)}" aria-label="Delete">✕</button></div>`}).join(''):'<p class="hint">No lab transitions yet. Tap + New lab transition, or send one from a mix with 🧪 Send to Lab in Transitions.</p>';
+  if(LABADD){const ms=el.querySelector('[data-lmix]');if(ms){const fill=async()=>{const d=JSON.parse(await dbGet('kv','mix:'+ms.value)||'{"songs":[]}'),lab=MIXES.find(x=>x.id===LABADD);
+    el.querySelector('[data-lpos]').innerHTML=d.songs.map((s2,i)=>`<option value="${i}" ${i===d.songs.length-1?'selected':''}>after ${i+1}. ${esc(s2.name.slice(0,26))}${lab&&s2.songId===lab.first?' (joins it)':''}</option>`).join('')||'<option value="end">as the first songs</option>'};ms.onchange=fill;fill()}}}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-lopen],[data-ladd],[data-lgo],[data-lcancel],[data-lmp3],[data-ldel],[data-laud],[data-lrate]');if(!b)return;const d=b.dataset;
+  if(d.lrate){const L=S.lab||(S.lab={});const n=+d.lrate;L.rate=L.rate===n?0:n;save();renderLab();return}
+  if(d.lopen)return labOpen(d.lopen);
+  if(d.laud){await labOpen(d.laud);const w=trWin();if(w){S.play=w[0]-4;play()}return}
+  if(d.ladd){LABADD=LABADD===d.ladd?null:d.ladd;renderLab();return}
+  if(d.lcancel){LABADD=null;renderLab();return}
+  if(d.lgo){const row=b.closest('.labrow');return labAddTo(d.lgo,row.querySelector('[data-lmix]').value,row.querySelector('[data-lpos]').value)}
+  if(d.lmp3){if(S.mixId!==d.lmp3)await labOpen(d.lmp3);const r=labRange();if(!r)return toast('This lab transition needs 2 songs.');document.getElementById('out')?.scrollIntoView({behavior:'smooth'});return exportMix(true,r)}
+  if(d.ldel){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},2500);return}
+    const id=d.ldel;MIXES=MIXES.filter(x=>x.id!==id);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+id);LABSEL.delete(id);if(S.mixId===id)return labBack();renderLab();toast('Lab transition deleted.')}});
+document.addEventListener('change',e=>{const c=e.target.closest('[data-lsel]');if(!c)return;c.checked?LABSEL.add(c.dataset.lsel):LABSEL.delete(c.dataset.lsel);renderLab()});
+
 // ---------- library ----------
 const LIB=new Map(),FILES=new Map(),DEC=new Map();let queue=[],busy=false;
 const songName=f=>f.name.replace(/\.[^.]+$/,'').replace(/_/g,' ');
@@ -415,6 +481,7 @@ $('#lib').onclick=async e=>{
 let INSAT=null; // where the next added song goes (not saved)
 function addToMix(id,quiet){
   const r=LIB.get(id);if(!r||r.status!=='ready')return;
+  if(S.kind==='lab'&&S.songs.length>=3)return toast('A lab transition holds 2 or 3 songs. Make a new one for more.');
   if(!quiet)snap();
   const k=S.songs.length;const s={uid:uid(),songId:id,name:r.name,bpm:r.bpm,offset:r.offset,inBar:0,entry:0,tlen:16,end:null,lanes:emptyLanes(),loops:[],mute:false,solo:false,vers:[],vcur:-1,tr:{vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'}};
   S.songs.push(s);const ins=INSAT;INSAT=null;
@@ -833,7 +900,7 @@ async function restoreBackup(file){
       else missing++}
     let n=0;for(const mx of j.mixes||[]){let d=JSON.parse(mx.data);d.songs.forEach(s=>{if(idMap[s.songId])s.songId=idMap[s.songId]});(d.vox||[]).forEach(v=>{if(idMap[v.songId])v.songId=idMap[v.songId]});
       const exists=MIXES.some(x=>x.id===mx.id);if(exists){d.mixId=uid();d.mixName=(d.mixName||mx.name)+' (from backup)'}
-      await dbPut('kv',JSON.stringify(d),'mix:'+d.mixId);MIXES.push({id:d.mixId,name:d.mixName||mx.name,t:Date.now(),n:d.songs.length});n++}
+      await dbPut('kv',JSON.stringify(d),'mix:'+d.mixId);MIXES.push(Object.assign({id:d.mixId,name:d.mixName||mx.name,t:Date.now(),n:d.songs.length,kind:d.kind||'mix'},d.kind==='lab'?labRow(d):{}));n++}
     await dbPut('kv',MIXES,'mixes');
     let np=0;for(const p of j.mypresets||[])if(!MYP.some(x=>x.name===p.name)){MYP.push(p);np++}saveMyp();
     mixUI2();renderLib();
@@ -990,7 +1057,7 @@ $('#trPlay').onclick=()=>{if(live){stop();return}const w=trWin();if(!w)return;if
 function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least two songs to the mix first.');S.view='arrange'}
   if(S.view!=='trans'&&document.body.classList.contains('bigtr')){document.body.classList.remove('bigtr');const be=$('#bigEd');if(be)be.textContent='⤢ Big editor'}
   $('#vArr').classList.toggle('on',S.view==='arrange');$('#vTr').classList.toggle('on',S.view==='trans');
-  ['#arr','#mixset'].forEach(q=>$(q).hidden=S.view!=='arrange');$('#tr').hidden=S.view!=='trans';$('#loopsec').hidden=S.view!=='trans'||!S.fine||S.lane!=='loops';
+  ['#arr','#labsec','#mixset'].forEach(q=>$(q).hidden=S.view!=='arrange');$('#tr').hidden=S.view!=='trans';$('#loopsec').hidden=S.view!=='trans'||!S.fine||S.lane!=='loops';
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
@@ -1430,12 +1497,12 @@ async function renderRange(from,to,onChunk,prog){
 function soundEnd(){let m=0;S.songs.forEach((s,k)=>{const g=segs(k);if(!g.length)return;let e=g[g.length-1].t1;const o=start(k);
   const v=s.lanes.vol;if(v.length&&v[v.length-1][1]<0.01){let i=v.length-1;while(i>0&&v[i-1][1]<0.01)i--;e=Math.min(e,o+v[i][0])}
   if(!s.loops.length)e=Math.min(e,o+audEnd(k)-s.inBar+1);m=Math.max(m,e)});(S.vox||[]).forEach(v=>{m=Math.max(m,v.at+voxBars(v))});return m||mixEnd()}
-async function exportMix(full){
+async function exportMix(full,rng){
   if(!S.songs.length)return toast('Add songs to the mix first.');
   if(!window.lamejs)return toast('The MP3 encoder has not loaded yet. Check your connection and try again.');
   stop();const bar=$('#prog'),msg=$('#exMsg'),pr=v=>bar.style.width=(v*100).toFixed(1)+'%';
   let from=0,to=soundEnd();
-  if(!full){const w=trWin();if(!w)return toast('Open a transition first.');from=Math.max(0,w[0]-16);to=w[1]+16}
+  if(rng){from=rng[0];to=rng[1]}else if(!full){const w=trWin();if(!w)return toast('Open a transition first.');from=Math.max(0,w[0]-16);to=w[1]+16}
   to+=2;
   $('#exT').disabled=$('#exF').disabled=true;msg.textContent='Rendering…';pr(0.02);
   try{
@@ -1443,7 +1510,7 @@ async function exportMix(full){
     const toI=(a,s,e)=>{const o=new Int16Array(e-s);for(let i=s;i<e;i++){const v=Math.max(-1,Math.min(1,a[i]));o[i-s]=v<0?v*32768:v*32767}return o};
     await renderRange(from,to,async([L,R])=>{const n=L.length;secs+=n/44100;for(let j=0;j<n;j+=1152){const e=Math.min(n,j+1152),m=enc.encodeBuffer(toI(L,j,e),toI(R,j,e));if(m.length)parts.push(new Uint8Array(m));if(j%(1152*200)===0)await wait()}},v=>{pr(v);msg.textContent='Rendering and encoding… '+Math.round(v*100)+'%'});
     const f=enc.flush();if(f.length)parts.push(new Uint8Array(f));
-    const blob=new Blob(parts,{type:'audio/mpeg'}),name=fileName($('#exName').value,(S.mixName||'mix')+(full?'':' transition')+' '+new Date().toISOString().slice(0,10),'.mp3'),url=URL.createObjectURL(blob);
+    const blob=new Blob(parts,{type:'audio/mpeg'}),name=fileName($('#exName').value,(S.mixName||'mix')+(full&&!rng?'':' transition')+' '+new Date().toISOString().slice(0,10),'.mp3'),url=URL.createObjectURL(blob);
     const res=$('#exRes');res.innerHTML='';const au=document.createElement('audio');au.controls=true;au.src=url;res.append(au);
     const row=document.createElement('div');row.className='chips';row.style.marginTop='10px';
     const sv=document.createElement('button');sv.className='pri';sv.textContent='Save MP3';
@@ -1606,8 +1673,11 @@ document.addEventListener('keydown',e=>{
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
-window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange};
+window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
+$('#labNew').onclick=labNew;$('#labBack').onclick=labBack;$('#labChain').onclick=labChain;
+$('#labNotes').onchange=e=>{const L=S.lab||(S.lab={});L.notes=e.target.value;save()};
+$('#toLab').onclick=async()=>{const ix=selIdx();if(ix.length<2)return;const d=await sendToLab(ix);toast('Saved to the Lab as “'+d.mixName+'”. Find it in Arrange under Transition Lab.')};
 // scrollbars under Arrange and Transitions: drag the thumb (or tap the track) to move left and right when zoomed in
 function hsb(el,get,set){const th=el.firstElementChild;let dr=null;
   const upd=()=>{const[lo,hi,a,b]=get(),tw=hi-lo||1,l=Math.max(0,(a-lo)/tw),w=Math.min(1,(b-a)/tw);th.style.left=(l*100)+'%';th.style.width=(w*100)+'%';el.classList.toggle('full',w>=0.999)};

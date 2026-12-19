@@ -93,6 +93,7 @@ code{overflow-wrap:anywhere}
 .lenrow span{font-weight:700;background:#1c212c;border-radius:20px;padding:9px 16px}
 .keyb{border:0;cursor:pointer;min-height:0;font:inherit;padding:1px 7px}.keysel{width:auto;min-height:30px;padding:2px 6px;font-size:13px}
 .pchip.my{border-color:#ffd166}.pchip.add,.pchip.del{background:none;border-style:dashed;color:#8c95a8}
+.labbar{background:#2a2140;border:1px solid #6b4fb0;border-radius:10px;padding:8px 10px;margin-bottom:10px}.labrow{flex-wrap:wrap}.labrow .t{flex:1 1 200px;min-width:0}.labrow.on{outline:1px solid #6b4fb0}.labrow input[type=checkbox]{width:22px;height:22px;min-height:0;padding:0;margin:0 4px 0 0;accent-color:#8a6be0}
 .rate{display:flex;gap:2px;margin-top:2px}.rate .star{min-height:28px;padding:0 3px;background:none;border:0;color:#ffd166;font-size:18px;line-height:1}
 .sug{border:1px dashed #303850;border-radius:12px;padding:8px 10px;margin-bottom:10px}
 body.bigtr section:not(#tr){display:none!important}body.bigtr header h1,body.bigtr header .views,body.bigtr header .mv{display:none!important}body.bigtr header{padding-top:4px;padding-bottom:4px}body.bigtr #rate,body.bigtr #trSub{display:none}body.bigtr #tr{margin:0;padding:6px 8px}body.bigtr main{padding:0}
@@ -130,6 +131,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <main>
 
 <!-- ARRANGE -->
+  <div id="labBar" hidden class="labbar card"><div class="tools"><b>🧪 Transition Lab: <span id="labName"></span></b><span class="rate" id="labRate"></span><span class="grow"></span><button class="sm pri" id="labBack">← Back to my mix</button></div><p class="hint" id="labHint" style="margin:4px 0"></p><textarea id="labNotes" rows="2" placeholder="Notes about this transition" aria-label="Lab notes" style="width:100%"></textarea></div>
 <section id="arr">
   <div class="tools" style="margin-bottom:10px"><select id="mixSel" aria-label="Your saved mixes" style="width:auto;flex:1 1 180px;max-width:320px"></select><input type="text" id="mixName" aria-label="Mix name" style="width:auto;flex:1 1 140px;max-width:220px"><button class="sm" id="mixNew">+ New mix</button><button class="sm" id="mixDup">Duplicate</button><button class="sm" id="mixDel">Delete mix</button></div>
   <h2 id="mixTitle">Your mix</h2>
@@ -145,6 +147,12 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div id="voxsec" hidden style="margin-top:12px"><h3 style="margin:0 0 4px">Layers: vocals and loops</h3><p class="hint" style="margin:0 0 6px">Acapellas play on top of the mix, stretched to the mix BPM without changing their pitch. Type the BPM the acapella was made at, set where it starts, then nudge the timing until it sits on the beat. Add more with 🎤 in Your songs.</p><div class="list" id="voxlist"></div></div>
   <div class="row"><a class="btn" href="#libsec">+ Add songs to the mix</a><button class="sm" id="demo">Demo mix (3 loops)</button></div>
 </section>
+<section id="labsec">
+  <h2>Transition Lab</h2>
+  <p class="hint">Try a transition with 2 or 3 songs on its own, save it, then add it to any mix. Tick several to chain them into a new mix.</p>
+  <div class="tools" style="margin-bottom:8px"><button class="sm pri" id="labNew">+ New lab transition</button><button class="sm" id="labChain">Build mix from ticked</button></div>
+  <div class="list" id="labList"></div>
+</section>
 <section id="mixset">
   <h2>Mix settings</h2>
   <div class="row"><label>Mix BPM</label><input type="number" step="0.1" id="mixBpm" placeholder="auto"><span class="hint" style="margin:0">empty = the first song's BPM</span></div>
@@ -154,7 +162,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 
 <!-- TRANSITIONS -->
 <section id="tr" hidden>
-  <div class="trtop"><button class="sm" id="trBack">← Mix</button><div class="grow"><h2 style="margin:0">Edit transition</h2><div class="hint" style="margin:0" id="trSub"></div><div class="rate" id="rate" aria-label="Rate this transition"></div></div><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button></div>
+  <div class="trtop"><button class="sm" id="trBack">← Mix</button><div class="grow"><h2 style="margin:0">Edit transition</h2><div class="hint" style="margin:0" id="trSub"></div><div class="rate" id="rate" aria-label="Rate this transition"></div></div><button class="sm" id="toLab" title="Copy these songs and this transition into the Transition Lab">🧪 Send to Lab</button><button class="sm" id="trPrev" aria-label="Previous transition">◀</button><button class="sm" id="trNext" aria-label="Next transition">▶</button></div>
   <div id="triRow" hidden style="margin:8px 0"><div class="chips" id="triChips"></div><p class="hint" id="triNote" style="margin:4px 0 0"></p></div>
   <div class="row" id="pairRow" hidden><span class="chips" id="pairs"></span></div>
   <div id="heads">
@@ -264,7 +272,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=37"></script>
+<script src="js/app.js?v=38"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>
