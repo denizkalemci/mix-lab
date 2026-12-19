@@ -358,7 +358,7 @@ async function labChain(){const rows=MIXES.filter(x=>x.kind==='lab'&&LABSEL.has(
   fixSel();renderAll();changed();for(const r of ord)await labMark(r.id,S.mixId);LABSEL.clear();
   toast('Built '+S.mixName+' from '+ord.length+' lab transitions'+(joined?' ('+joined+' joined on a shared song)':'')+'.')}
 function renderLab(){const el=$('#labList');if(!el)return;const labs=MIXES.filter(x=>x.kind==='lab').sort((a,b)=>b.t-a.t),mixes=MIXES.filter(x=>x.kind!=='lab'),isLab=S.kind==='lab';
-  $('#labBar').hidden=!isLab;$('#toLab').hidden=isLab;if(isLab){const n=S.songs.length;$('#labTr').hidden=n<2;$('#labSw1').hidden=n<2;$('#labSw2').hidden=n<3;$('#labTr').textContent=n===3?'⇄ Edit triple':'⇄ Edit transition'}$('#vLab').classList.toggle('on',isLab);if(isLab){$('#labName').textContent=S.mixName||'Lab';const L=S.lab||(S.lab={});if(document.activeElement!==$('#labNotes'))$('#labNotes').value=L.notes||'';
+  $('#labBar').hidden=!isLab;$('#toLab').hidden=isLab;if(isLab){const n=S.songs.length;$('#labTr').hidden=n<2;$('#labArr').hidden=n<2;$('#labTr').textContent=n===3?'⇄ Edit triple':'⇄ Edit transition'}$('#vLab').classList.toggle('on',isLab);if(isLab){$('#labName').textContent=S.mixName||'Lab';const L=S.lab||(S.lab={});if(document.activeElement!==$('#labNotes'))$('#labNotes').value=L.notes||'';
     $('#labRate').innerHTML=[1,2,3,4,5].map(n=>`<button class="star ${n<=(L.rate||0)?'on':''}" data-lrate="${n}" aria-label="Rate ${n} of 5">${n<=(L.rate||0)?'★':'☆'}</button>`).join('');
     $('#labHint').textContent=S.songs.length<2?'Add '+(2-S.songs.length)+' more song'+(S.songs.length===1?'':'s')+' from Your songs (up to 3).':S.songs.length+' songs. Edit it in Transitions; versions, A/B and Save as my preset all work here.'}
   $('#labChain').disabled=LABSEL.size<2;
@@ -791,7 +791,7 @@ function reorderKeep(fn,mv){const abs=Object.fromEntries(S.songs.map((s,k)=>[s.u
   if(!ok){S.songs=JSON.parse(snapS);return false}
   const nextKept=want.slice(k+1).find(v=>v!=null);let mt;
   if(k===0)mt=0;else{const pl=songEnd(k-1)-start(k-1);mt=want[k-1]+Math.max(8,Math.floor((pl-32)/4)*4);if(nextKept!=null)mt=Math.min(mt,nextKept);mt=Math.max(want[k-1],mt)}
-  want[k]=mt;if(k===0&&want[1]!=null&&want[1]<0)return false;
+  want[k]=mt;if(k===0&&want[1]!=null){if(want[1]<0)return false;const ml=songEnd(0)-start(0),sp=Math.max(8,Math.floor((ml-32)/4)*4),base=want[1];for(let i=1;i<want.length;i++)want[i]=want[i]-base+sp}
   S.songs.forEach((s,i)=>{s.entry=i?Math.max(0,want[i]-want[i-1]):0});
   if(k>0){M.outU=null;const m=S.trMem[pairKey(k)];if(m&&m.d){const d=JSON.parse(JSON.stringify(m.d));d.entry=M.entry;trApply(k,d)}else{M.tlen=M.tlen>0?M.tlen:16;M.split=false;M.customSave=M.dropSave=M.dpick=null;M.vers=[];M.vcur=-1;M.lmode=null;M.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};setPreset(k,'open')}}
   return true}
@@ -1085,11 +1085,7 @@ function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#labTr').onclick=()=>{fixSel();const n=S.songs.length;if(n>=2)openTrans(1,n===3)};
-// swap songs a and a+1 in place: each takes the other's place in time; the transition (box, preset, points) stays where it is
-const BOXK=['entry','tlen','tr','vers','vcur','customSave','dropSave','mypre','x2','lmode','dpick','tri','lanes','loops'];
-const labSwap=a=>{if(S.songs.length<a+2)return;snap();const P=S.songs[a],Q=S.songs[a+1];
-  for(const key of BOXK){const t=P[key];P[key]=Q[key];Q[key]=t}S.songs.forEach(x=>{x.outU=null});S.songs[a]=Q;S.songs[a+1]=P;fixSel();renderAll();changed();toast('Order: '+S.songs.map(s=>s.name).join(' → '))};
-$('#labSw1').onclick=()=>labSwap(0);$('#labSw2').onclick=()=>labSwap(1);
+$('#labArr').onclick=()=>{setView('arrange');setTimeout(()=>document.getElementById('mlHead')?.scrollIntoView({behavior:'smooth',block:'center'}),50)};
 $('#vLab').onclick=()=>{setView('arrange');setTimeout(()=>document.getElementById('labsec')?.scrollIntoView({behavior:'smooth'}),50)};
 $('#vTr').onclick=()=>{fixSel();setView('trans');fitView();draw()};
 function openTrans(k,triple){if(!(k>0&&k<S.songs.length))return;{const B=S.songs[k];if(!(B.tlen>0)){snap();B.tlen=8;B.outU=null;B.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};syncOuts();save()}}S.sz=null;S.extra=[];
