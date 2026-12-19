@@ -459,14 +459,35 @@ function renderLib(){
   $('#lib').innerHTML=sug+rows.map(r=>{
     const ok=r.status==='ready',inMix=S.songs.some(s=>s.songId===r.id);
     const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last&&keyOk(last,r.key.camelot)?'ok':''}" data-kfix="${r.id}" title="${esc(r.key.name)}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}, tap to correct">${esc(r.key.camelot)}${r.key.manual?' ✎':''}</button>`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
-    return `<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${meta}</div></div><button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>${S.kind==='lab'?'+ This lab':'+ Mix'}</button>${S.kind==='lab'?'':`<button class="sm" data-lab1="${r.id}" ${ok?'':'disabled'} title="Start a new lab transition with this song (your mix is not changed)">🧪 Lab</button>`}${TAGED===r.id?`<input type="text" class="tagin" data-tset="${r.id}" value="${esc((r.tags||[]).join(', '))}" placeholder="tags, comma separated" style="width:180px">`:`<button class="sm" data-tag="${r.id}" aria-label="Tags for ${esc(r.name)}" title="Tags">🏷${(r.tags||[]).length?' '+esc(r.tags.join(', ')):''}</button>`}<button class="sm" data-vox="${r.id}" ${ok?'':'disabled'} aria-label="Add ${esc(r.name)} as a vocal layer" title="Add as a vocal layer (DnB Vocal Maker)">🎤</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
+    return `<div class="item ${LSEL.has(r.id)?'on':''}">${ok?`<input type="checkbox" class="lsel" data-lsong="${r.id}" ${LSEL.has(r.id)?'checked':''} aria-label="Select ${esc(r.name)}">`:''}<div class="t"><div>${esc(r.name)}</div>${LABPICK&&LABPICK.row===r.id?labPickHtml():''}<div class="m">${meta}</div></div><button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>${S.kind==='lab'?'+ This lab':'+ Mix'}</button><button class="sm" data-lab1="${r.id}" ${ok?'':'disabled'} title="Add this song to a lab transition (your mix is not changed)">🧪 Lab</button>${TAGED===r.id?`<input type="text" class="tagin" data-tset="${r.id}" value="${esc((r.tags||[]).join(', '))}" placeholder="tags, comma separated" style="width:180px">`:`<button class="sm" data-tag="${r.id}" aria-label="Tags for ${esc(r.name)}" title="Tags">🏷${(r.tags||[]).length?' '+esc(r.tags.join(', ')):''}</button>`}<button class="sm" data-vox="${r.id}" ${ok?'':'disabled'} aria-label="Add ${esc(r.name)} as a vocal layer" title="Add as a vocal layer (DnB Vocal Maker)">🎤</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
+  for(const id of [...LSEL])if(!LIB.has(id))LSEL.delete(id);
+  const bar=$('#libSelBar');bar.hidden=!LSEL.size;if(LSEL.size){const sel=[...LSEL].map(id=>LIB.get(id)?.name).filter(Boolean);
+    bar.innerHTML=`<b>${LSEL.size} selected</b><span class="hint" style="margin:0;flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sel.join(' · '))}</span><button class="sm pri" data-lsadd="1">${S.kind==='lab'?'+ This lab':'+ Mix'}</button><button class="sm" data-lslab="1">🧪 Lab</button><button class="sm" data-lsall="1">Select all shown</button><button class="sm" data-lsclr="1">Clear</button>${LABPICK&&LABPICK.row==='sel'?'<div style="flex-basis:100%">'+labPickHtml()+'</div>':''}`}
 }
+let LSEL=new Set(),LABPICK=null;
+function labPickHtml(){const labs=MIXES.filter(x=>x.kind==='lab').sort((a,b)=>b.t-a.t),need=LABPICK.ids.length;
+  return `<div class="tools" style="margin-top:6px"><select data-lpick aria-label="Which lab" style="width:auto;max-width:100%"><option value="new">New lab</option>${labs.map(l=>{const n=l.n||0,full=n+need>3;return `<option value="${esc(l.id)}" ${full?'disabled':''}>${esc(l.name)} · ${n} song${n===1?'':'s'}${full?' (full)':''}</option>`}).join('')}</select><button class="sm pri" data-lpgo="1">Add</button><button class="sm" data-lpno="1">Cancel</button></div>`}
+async function labPut(ids,target){ids=ids.filter(id=>LIB.get(id)?.status==='ready');if(!ids.length)return;
+  if(target==='new')await labNew(true);else if(S.mixId!==target){await flushMix();const str=await dbGet('kv','mix:'+target);if(!str)return toast('That lab transition could not be found.');await loadMix(str)}
+  const room=3-S.songs.length,use=ids.slice(0,Math.max(0,room));if(!use.length)return toast('That lab already has 3 songs.');
+  snap();use.forEach(id=>addToMix(id,true));renderAll();changed();
+  const n=S.songs.length;toast('Added '+use.length+' song'+(use.length>1?'s':'')+' to '+S.mixName+'. Your mix is untouched.'+(ids.length>use.length?' A lab holds 3 songs, so '+(ids.length-use.length)+' were left out.':'')+(n<2?' Add one more song.':' Open Transitions to edit it.'))}
+function addMany(ids){ids=ids.filter(id=>LIB.get(id)?.status==='ready');if(S.kind==='lab'){const room=3-S.songs.length;if(room<=0)return toast('A lab transition holds 2 or 3 songs. Make a new one for more.');ids=ids.slice(0,room)}
+  if(!ids.length)return;snap();ids.forEach(id=>addToMix(id,true));renderAll();changed();toast('Added '+ids.length+' song'+(ids.length>1?'s':'')+(S.kind==='lab'?' to the lab.':' to the end of your mix.'))}
+$('#libSelBar').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.lsadd){addMany([...LSEL]);LSEL.clear();renderLib();return}
+  if(d.lslab){LABPICK=LABPICK&&LABPICK.row==='sel'?null:{row:'sel',ids:[...LSEL]};renderLib();return}
+  if(d.lsall){document.querySelectorAll('#lib .lsel').forEach(c=>LSEL.add(c.dataset.lsong));renderLib();return}
+  if(d.lsclr){LSEL.clear();LABPICK=null;renderLib();return}
+  if(d.lpno){LABPICK=null;renderLib();return}
+  if(d.lpgo){const t=b.parentElement.querySelector('[data-lpick]').value,ids=LABPICK.ids;LABPICK=null;LSEL.clear();await labPut(ids,t);renderLib()}};
 $('#lq').oninput=renderLib;
 let TAGED=null;['#lbMin','#lbMax'].forEach(q=>$(q).oninput=renderLib);['#lKey','#lTag','#lSort'].forEach(q=>$(q).onchange=renderLib);
 $('#lKey').innerHTML='<option value="">Any key</option><option value="fit">Fits the last song</option>'+KEYLIST.map(([c,n])=>`<option value="${c}">${c} · ${n}</option>`).join('');
 async function saveTags(inp){const r=LIB.get(inp.dataset.tset);TAGED=null;if(!r)return renderLib();r.tags=[...new Set(inp.value.split(',').map(t=>t.trim()).filter(Boolean))];await dbPut('songs',r);renderLib()}
 $('#lib').addEventListener('keydown',e=>{if(!e.target.dataset.tset)return;e.stopPropagation();if(e.key==='Enter')saveTags(e.target);if(e.key==='Escape'){TAGED=null;renderLib()}});
 $('#lib').addEventListener('focusout',e=>{if(e.target.dataset&&e.target.dataset.tset&&TAGED)saveTags(e.target)});
+$('#lib').addEventListener('change',e=>{const c=e.target.closest('.lsel');if(!c)return;c.checked?LSEL.add(c.dataset.lsong):LSEL.delete(c.dataset.lsong);renderLib()});
 $('#lib').addEventListener('change',async e=>{const id=e.target.dataset.kset;if(!id)return;const r=LIB.get(id),c=e.target.value,n=KEYLIST.find(x=>x[0]===c);if(!r||!n)return;
   r.key=Object.assign({},r.key,{camelot:c,name:n[1],manual:true,auto:r.key.auto||r.key.camelot});KEYED=null;await dbPut('songs',r);renderLib();renderAll();toast('Key set to '+c+' ('+n[1]+'). Auto mix and the key badges use it now.')});
 $('#lib').onclick=async e=>{
@@ -474,7 +495,9 @@ $('#lib').onclick=async e=>{
   if(b.dataset.tag){TAGED=b.dataset.tag;renderLib();const i=$('#lib .tagin');if(i){i.focus();i.select()}return}
   if(b.dataset.kfix){KEYED=b.dataset.kfix;renderLib();$('#lib .keysel')?.focus();return}
   if(b.dataset.vox){addVox(b.dataset.vox);return}
-  if(b.dataset.lab1){await labNew(true);addToMix(b.dataset.lab1);toast('New lab started with this song. Your mix is untouched. Tap + This lab on 1 or 2 more songs.');return}
+  if(b.dataset.lab1){const id=b.dataset.lab1;LABPICK=LABPICK&&LABPICK.row===id?null:{row:id,ids:[id]};renderLib();return}
+  if(b.dataset.lpno){LABPICK=null;renderLib();return}
+  if(b.dataset.lpgo){const t=b.parentElement.querySelector('[data-lpick]').value,ids=LABPICK.ids;LABPICK=null;await labPut(ids,t);renderLib();return}
   if(b.dataset.add){const lab=S.kind==='lab';addToMix(b.dataset.add);if(lab){const n=S.songs.length;toast(n>=2?'Added to the lab. '+(n<3?'Open Transitions to edit it, or add a third song for a triple.':'Open Transitions to edit it.'):'Added to the lab. Add one more song.')}else toast('Added to the end of your mix.')}
   if(b.dataset.del){const id=b.dataset.del;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sure?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},3000);return}
     snap();LIB.delete(id);FILES.delete(id);DEC.delete(id);await dbDel('songs',id);await dbDel('files',id);S.songs=S.songs.filter(s=>s.songId!==id);fixSel();renderLib();renderAll();changed()}

@@ -62,7 +62,7 @@ input[type=file]{display:none}
 .hsb{position:relative;height:16px;margin:4px 0 2px;background:#151a24;border-radius:8px;touch-action:none;cursor:pointer}.hsb>i{position:absolute;top:2px;bottom:2px;border-radius:6px;background:#4a5674;min-width:24px;cursor:grab}.hsb>i:active{background:#6b7aa0;cursor:grabbing}.hsb.full>i{background:#2a3142}.mrow.msel{outline:2px dashed #ffd166;outline-offset:-2px}
 section.folded>:not(h2){display:none!important}.fold{margin-left:10px;vertical-align:middle;font-size:12px}
 .mrow.dragging{opacity:.6;outline:2px dashed var(--mute)}
-.mvol{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-right:4px}.mvol input{width:90px}.mvol span{min-width:48px;text-align:right}@media(max-width:600px){.mvol input{width:60px}.mvol span{display:none}}
+.mvol{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-right:4px}.mvol input{width:90px}.mvol span{min-width:48px;text-align:right}@media(max-width:600px){#lib .item{flex-wrap:wrap}#lib .item .t{flex:1 1 calc(100% - 40px)}.mvol input{width:60px}.mvol span{display:none}}
 .handle{cursor:grab;touch-action:none;min-width:34px;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:18px}
 .chip{justify-self:start;margin-left:28px;font-size:13px;min-height:38px;border-style:dashed;background:#121620}
 .chip .ok{color:#7ff0b8}.chip .warn{color:#ffb38a}
@@ -93,7 +93,7 @@ code{overflow-wrap:anywhere}
 .lenrow span{font-weight:700;background:#1c212c;border-radius:20px;padding:9px 16px}
 .keyb{border:0;cursor:pointer;min-height:0;font:inherit;padding:1px 7px}.keysel{width:auto;min-height:30px;padding:2px 6px;font-size:13px}
 .pchip.my{border-color:#ffd166}.pchip.add,.pchip.del{background:none;border-style:dashed;color:#8c95a8}
-.labbar{background:#2a2140;border:1px solid #6b4fb0;border-radius:10px;padding:8px 10px;margin-bottom:10px}.labrow{flex-wrap:wrap}.labrow .t{flex:1 1 200px;min-width:0}.labrow.on{outline:1px solid #6b4fb0}.labrow input[type=checkbox]{width:22px;height:22px;min-height:0;padding:0;margin:0 4px 0 0;accent-color:#8a6be0}
+.labbar{background:#2a2140;border:1px solid #6b4fb0;border-radius:10px;padding:8px 10px;margin-bottom:10px}.labrow{flex-wrap:wrap}.labrow .t{flex:1 1 200px;min-width:0}.labrow.on{outline:1px solid #6b4fb0}.libselbar{background:#2a2140;border:1px solid #6b4fb0;border-radius:10px;padding:6px 8px;margin-bottom:8px;flex-wrap:wrap}#lib .item.on{outline:1px solid #6b4fb0}#lib .lsel,.labrow input[type=checkbox]{width:22px;height:22px;min-height:0;padding:0;margin:0 4px 0 0;accent-color:#8a6be0}
 .rate{display:flex;gap:2px;margin-top:2px}.rate .star{min-height:28px;padding:0 3px;background:none;border:0;color:#ffd166;font-size:18px;line-height:1}
 .sug{border:1px dashed #303850;border-radius:12px;padding:8px 10px;margin-bottom:10px}
 body.bigtr section:not(#tr){display:none!important}body.bigtr header h1,body.bigtr header .views,body.bigtr header .mv{display:none!important}body.bigtr header{padding-top:4px;padding-bottom:4px}body.bigtr #rate,body.bigtr #trSub{display:none}body.bigtr #tr{margin:0;padding:6px 8px}body.bigtr main{padding:0}
@@ -227,6 +227,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
   <div class="row"><label class="btn pri" for="fadd">Add song files</label><input type="file" id="fadd" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.aiff,.aif,.ogg"><input type="search" id="lq" placeholder="Search songs" aria-label="Search songs"></div>
   <div class="tools libf"><label class="hint" style="margin:0">BPM</label><input type="number" id="lbMin" placeholder="min" style="width:70px" aria-label="Lowest BPM"><input type="number" id="lbMax" placeholder="max" style="width:70px" aria-label="Highest BPM"><select id="lKey" aria-label="Key filter" style="width:auto"></select><select id="lTag" aria-label="Tag filter" style="width:auto" hidden></select><select id="lSort" aria-label="Sort songs" style="width:auto"><option value="name">Sort: name</option><option value="new">Sort: newest</option><option value="bpm">Sort: BPM</option><option value="key">Sort: key</option></select><span class="hint" id="lCount" style="margin:0"></span><button class="sm" id="keyRep" title="Copies detected and hand-set keys so Claude can tune key detection">Key report</button></div>
   <p class="hint" id="libinfo">Songs are kept on this device and analysed once for BPM, beat grid, Camelot key and loudness. Green keys mix well with the last song in your mix.</p>
+  <div class="tools libselbar" id="libSelBar" hidden></div>
   <div class="lib" id="lib"></div>
 </section>
 
@@ -272,7 +273,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=39"></script>
+<script src="js/app.js?v=40"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>
