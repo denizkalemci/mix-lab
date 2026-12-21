@@ -75,39 +75,54 @@ function fft(re, im) {
     }
   }
 }
-const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
-const KEY_VER = 1;
+// v2 (Dec 2026), tuned on 41 DnB tracks with known keys: tuning-corrected note profile from bass, low-mid and mid bands,
+// electronic-music key shapes (Faraldo's EDMA), a lean towards minor. Unsure results (small gap to the runner-up) are flagged.
+const MAJ = [0.16519551, 0.04749026, 0.08293076, 0.06687112, 0.09994645, 0.09274123, 0.05294487, 0.13159476, 0.05218986, 0.07443653, 0.06940723, 0.0642515];
+const MIN = [0.17235348, 0.04, 0.0761009, 0.12924156, 0.05305753, 0.09207431, 0.05257713, 0.13544541, 0.0794455, 0.05411675, 0.07733641, 0.05440679];
+const KEY_VER = 2, MINOR_LEAN = 0.1, UNSURE = 0.05;
 const NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 function camelot(pc, minor) { const rel = minor ? (pc + 3) % 12 : pc; return ((rel * 7 + 7) % 12 + 1) + (minor ? 'A' : 'B'); }
 const nrm = (a) => { let m = 0; for (const v of a) m = Math.max(m, v); return Array.from(a, (v) => +(v / (m || 1)).toFixed(4)); };
 function detectKey(x, sr, extra) {
-  const N = 4096, hop = 2048, win = new Float32Array(N);
+  const N = Math.round(4096 * sr / 11025) >= 6000 ? 8192 : 4096, hop = N / 2, win = new Float32Array(N);
   for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
-  const bins = []; for (let k = 1; k < N / 2; k++) { const f = k * sr / N; if (f < 55 || f > 2000) continue; bins.push([k, ((Math.round(12 * Math.log2(f / 440)) + 9) % 12 + 12) % 12]); }
-  const chroma = new Float64Array(12), re = new Float64Array(N), im = new Float64Array(N);
-  const chB = new Float64Array(12), chT = new Float64Array(12);
-  for (let s = 0; s + N <= x.length; s += hop) {
+  const k0 = Math.ceil(40 * N / sr), k1 = Math.floor(2500 * N / sr), nb = k1 - k0 + 1;
+  const nf = Math.max(0, Math.floor((x.length - N) / hop) + 1), S = new Float32Array(nf * nb);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  let tr = 0, ti = 0;
+  for (let f = 0; f < nf; f++) {
+    const s = f * hop;
     for (let i = 0; i < N; i++) { re[i] = x[s + i] * win[i]; im[i] = 0; }
     fft(re, im);
-    const fr = new Float64Array(12);
-    for (const [k, pc] of bins) fr[pc] += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
-    let mx = 0; for (const v of fr) mx = Math.max(mx, v);
-    if (mx > 1e-6) for (let p = 0; p < 12; p++) chroma[p] += fr[p] / mx;
-    if (extra) { const fb = new Float64Array(12), ft = new Float64Array(12);
-      for (const [k, pc] of bins) { const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]), f = k * sr / N; if (f < 220) fb[pc] += m; else ft[pc] += m; }
-      let mb = 0, mt = 0; for (let p = 0; p < 12; p++) { mb = Math.max(mb, fb[p]); mt = Math.max(mt, ft[p]); }
-      for (let p = 0; p < 12; p++) { if (mb > 1e-6) chB[p] += fb[p] / mb; if (mt > 1e-6) chT[p] += ft[p] / mt; } }
+    let mx = 0; const o = f * nb;
+    for (let b = 0; b < nb; b++) { const k = k0 + b, m = Math.sqrt(re[k] * re[k] + im[k] * im[k]); S[o + b] = m; if (m > mx) mx = m; }
+    // tuning: strong spectral peaks, interpolated, and how far they sit from the 440 Hz grid
+    for (let b = 1; b < nb - 1; b++) { const a = S[o + b - 1], c = S[o + b], d = S[o + b + 1];
+      if (c > a && c > d && c > 0.25 * mx) { const dl = 0.5 * (a - d) / (a - 2 * c + d || 1e-12), fq = (k0 + b + dl) * sr / N;
+        if (fq < 80) continue; const cents = 1200 * Math.log2(fq / 440), dev = ((cents + 50) % 100 + 100) % 100 - 50;
+        tr += c * Math.cos(2 * Math.PI * dev / 100); ti += c * Math.sin(2 * Math.PI * dev / 100); } }
+  }
+  const tune = Math.atan2(ti, tr) / (2 * Math.PI) * 100;
+  // each bin feeds its nearest note, weighted by how close it is to the note's centre (after the tuning shift)
+  const pc = new Int8Array(nb), cw = new Float32Array(nb), band = new Int8Array(nb);
+  for (let b = 0; b < nb; b++) { const fq = (k0 + b) * sr / N, md = 69 + 12 * Math.log2(fq / 440) - tune / 100, r = Math.round(md);
+    pc[b] = ((r % 12) + 12) % 12; cw[b] = Math.max(0, 1 - Math.abs(md - r) * 2.5); band[b] = fq < 160 ? 0 : fq < 500 ? 1 : 2; }
+  const BW = [1, 1, 0.5], chroma = new Float64Array(12), chB = new Float64Array(12), chT = new Float64Array(12), fr = new Float64Array(36);
+  for (let f = 0; f < nf; f++) {
+    fr.fill(0); const o = f * nb;
+    for (let b = 0; b < nb; b++) fr[band[b] * 12 + pc[b]] += S[o + b] * cw[b];
+    for (let g = 0; g < 3; g++) { let mx = 0; for (let p = 0; p < 12; p++) mx = Math.max(mx, fr[g * 12 + p]); if (mx < 1e-9) continue;
+      for (let p = 0; p < 12; p++) { const v = (fr[g * 12 + p] / mx) ** 2; chroma[p] += BW[g] * v; if (g === 0) chB[p] += v; else chT[p] += v; } }
   }
   const corr = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12; let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; } return n / Math.sqrt(da * db || 1); };
   const scores = [];
   for (let t = 0; t < 12; t++) for (const minor of [false, true]) {
     const prof = minor ? MIN : MAJ, rot = new Array(12); for (let i = 0; i < 12; i++) rot[(i + t) % 12] = prof[i];
-    scores.push({ pc: t, minor, s: corr(Array.from(chroma), rot) + (minor ? 0.04 : 0) });
+    scores.push({ pc: t, minor, s: corr(Array.from(chroma), rot) + (minor ? MINOR_LEAN : 0) });
   }
   scores.sort((a, b) => b.s - a.s);
-  const b = scores[0];
-  return { camelot: camelot(b.pc, b.minor), name: NAMES[b.pc] + (b.minor ? ' minor' : ' major'), conf: Math.max(0, Math.min(1, (b.s - scores[1].s) / 0.12)), v: KEY_VER,
+  const b = scores[0], margin = b.s - scores[1].s;
+  return { camelot: camelot(b.pc, b.minor), name: NAMES[b.pc] + (b.minor ? ' minor' : ' major'), conf: Math.max(0, Math.min(1, margin / 0.2)), margin: +margin.toFixed(3), unsure: margin < UNSURE, v: KEY_VER, tune: +tune.toFixed(1),
     alt: scores.slice(1, 3).map((x) => camelot(x.pc, x.minor)),
     ...(extra ? { ch: nrm(chroma), chB: nrm(chB), chT: nrm(chT) } : {}) };
 }

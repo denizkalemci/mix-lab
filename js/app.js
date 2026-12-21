@@ -299,7 +299,7 @@ function nextDrop(p){if(!AUTO)return null;let best=null;S.songs.forEach((s,k)=>{
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
-try{WK=new Worker('js/worker.js?v=8');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
+try{WK=new Worker('js/worker.js?v=9');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
 const work=(msg,tr,prog)=>new Promise((res,rej)=>{if(!WK)return rej(new Error('Analysis is not available in this browser'));const id=++wid;wcb.set(id,{res,rej,prog});WK.postMessage({...msg,id},tr||[])});
 async function analyzeBuf(b){
   const L=b.getChannelData(0).slice(),R=(b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)).slice();
@@ -429,7 +429,20 @@ async function loadLib(){
   fixSel();renderLib();renderAll();runQueue();snapList();
   MIXES=(await dbGet('kv','mixes'))||[];save();
   if(S.songs.some(s=>String(s.songId).startsWith('demo')&&!LIB.has(s.songId)))demo(true);
+  setTimeout(rekeyOld,4000);
 }
+// songs analysed before key detection v2 get their key read again in the background; hand-set keys stay, only .auto updates
+const KEY_V=2;let REKEY=false;
+async function rekeyOld(){if(REKEY||!WK)return;REKEY=true;let n=0,ch=0;
+  try{for(const r of [...LIB.values()]){if(r.demo||r.status!=='ready'||(r.key?.v||1)>=KEY_V)continue;
+    while(busy||live||loading)await new Promise(z=>setTimeout(z,3000));
+    try{const f=await fileOf(r.id);if(!f)continue;const b=await ctx().decodeAudioData(await f.arrayBuffer());const dsr=11025,oc=new OfflineAudioContext(1,Math.ceil(b.duration*dsr),dsr),sN=oc.createBufferSource();sN.buffer=b;sN.connect(oc.destination);sN.start();const ds=(await oc.startRendering()).getChannelData(0);
+      const k=(await work({type:'key',ds,dsr},[ds.buffer])).result;delete k.extra;delete k.ch;delete k.chB;delete k.chT;
+      if(r.key?.manual)r.key=Object.assign({},k,{camelot:r.key.camelot,name:r.key.name,manual:true,auto:k.camelot,unsure:false});
+      else{if(r.key?.camelot&&r.key.camelot!==k.camelot)ch++;r.key=k}
+      n++;await dbPut('songs',r);renderLib();renderAll()}catch(e){}
+    await new Promise(z=>setTimeout(z,200))}}finally{REKEY=false}
+  if(n)toast('Keys re-read with the new detector: '+n+' song'+(n>1?'s':'')+(ch?', '+ch+' changed':'')+'. Keys marked ? are unsure.')}
 // a song can be shifted up/down in semitones (s.semi) to fix a key clash; each semitone is 7 steps round the Camelot wheel
 function camShift(c,n){if(!c||!n)return c;const num=parseInt(c),l=c.slice(-1);return(((num-1+7*n)%12+12)%12+1)+l}
 function keyOf(k){const r=recOf(k),s=S.songs[k];return r?.key?.camelot?camShift(r.key.camelot,s?.semi||0):null}
@@ -439,6 +452,24 @@ const clearTri=k=>{[k,k+1].forEach(i=>{if(S.songs[i])S.songs[i].tri=null})};
 function keyName(k){const c=keyOf(k),n=KEYLIST.find(x=>x[0]===c);return n?n[1]:''}
 function camNum(k){return k&&+String(k).slice(0,-1)}
 function keyOk(a,b){if(!a||!b)return false;const na=camNum(a),nb=camNum(b),la=a.slice(-1),lb=b.slice(-1);if(na===nb)return true;return la===lb&&((na-nb+12)%12===1||(nb-na+12)%12===1)}
+// key relationships from Deniz's DnB Camelot guide: a = outgoing key, b = incoming key.
+// t: 'm' = match (same/relative/neighbour), 'g' = guide move (works, changes the mood), 'x' = clash
+function keyRel(a,b){if(!a||!b)return null;const na=camNum(a),nb=camNum(b),la=a.slice(-1),lb=b.slice(-1),d=(nb-na+12)%12,same=la===lb,m=(l,n,t,tip)=>({l,n,t,tip});
+  if(same&&d===0)return m('Same key','same',  'm','Same tonic and scale');
+  if(!same&&d===0)return m('Relative','rel','m','Same seven notes, different home note');
+  if(same&&(d===1||d===11))return m('Neighbour '+(d===1?'+1':'−1'),'nb','m','Six shared notes, same mode');
+  if(!same&&(d===1||d===11))return m('Diagonal '+(d===1?'+1':'−1'),'diag','g','Six shared notes, mode flips');
+  if(same&&d===2)return m('Whole tone +2','w2','g','Five shared notes, lifts the energy');
+  if(same&&d===10)return m('Whole tone −2','w2d','g','Five shared notes, drops the energy');
+  if(!same&&d===(la==='A'?3:9))return m('Parallel','par','g','Same home note, '+(la==='A'?'minor to major':'major to minor'));
+  if(!same&&d===(la==='A'?4:8))return m('V pair','v','g','Dominant pair, '+(la==='A'?'minor to its V major':'major to its minor'));
+  if(same&&d===7)return m('Semitone +1','s7','g','Home note rises a semitone, energy boost');
+  if(same&&d===5)return m('Semitone −1','s7d','g','Home note drops a semitone');
+  return m('Clash','x','x','Not one of the guide moves, may sound off');}
+const keyCls=r=>r?(r.t==='m'?'ok':r.t==='g'?'mid':'bad'):'';
+// one-line HTML badge for a relationship, used in chips, heads and lists
+const relTag=(a,b)=>{const r=keyRel(a,b);return r?`<span class="krel ${keyCls(r)}" title="${esc(r.tip)}">${esc(r.l)}</span>`:''};
+const keyQ=r=>r?.key?.unsure&&!r.key.manual?'?':'';
 // keys can be corrected by hand (tap the key in Your songs); the fix is saved with the song
 const KNAMES=['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const KEYLIST=(()=>{const o=[];for(let pc=0;pc<12;pc++)for(const mi of[true,false]){const rel=mi?(pc+3)%12:pc;o.push([((rel*7+7)%12+1)+(mi?'A':'B'),KNAMES[pc]+(mi?' minor':' major')])}return o.sort((a,b)=>parseInt(a[0])-parseInt(b[0])||a[0].slice(-1).localeCompare(b[0].slice(-1)))})();
@@ -456,10 +487,10 @@ function renderLib(){
   // next-song suggestions: best matches for the last song in the mix (key, BPM, energy)
   let sug='';if(S.songs.length&&!q){const lk=S.songs.length-1,lr=Object.assign({},recOf(lk),{key:{camelot:keyOf(lk)}});
     const c=[...LIB.values()].filter(r=>!r.demo&&r.status==='ready'&&!S.songs.some(s=>s.songId===r.id)).map(r=>[pairCost(lr,r),r]).sort((x,y)=>x[0]-y[0]).slice(0,4);
-    if(c.length&&window.SUGF&&SUGF())sug=`<div class="sug"><div class="hint" style="margin:0">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Show</button></div></div>`;else if(c.length)sug=`<div class="sug"><div class="hint" style="margin:0 0 4px">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Hide</button></div>${c.map(([v,r])=>`<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${r.bpm} BPM · <span class="key ${keyOk(keyOf(lk),r.key.camelot)?'ok':''}">${esc(r.key.camelot)}</span> · ${r.lufs} LUFS · ${v<1?'great match':v<2.5?'good match':'ok match'}</div></div>${S.kind==='lab'&&S.songs.length>=3?'':`<button class="sm pri" data-add="${r.id}">${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}</div>`).join('')}</div>`}
+    if(c.length&&window.SUGF&&SUGF())sug=`<div class="sug"><div class="hint" style="margin:0">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Show</button></div></div>`;else if(c.length)sug=`<div class="sug"><div class="hint" style="margin:0 0 4px">Good next songs after <b>${esc(S.songs[lk].name)}</b> <button class="xs fold" data-sugf="1">Hide</button></div>${c.map(([v,r])=>`<div class="item"><div class="t"><div>${esc(r.name)}</div><div class="m">${r.bpm} BPM · <span class="key ${keyCls(keyRel(keyOf(lk),r.key.camelot))}">${esc(r.key.camelot)}${keyQ(r)}</span> ${relTag(keyOf(lk),r.key.camelot)} · ${r.lufs} LUFS · ${v<1?'great match':v<2.5?'good match':'ok match'}</div></div>${S.kind==='lab'&&S.songs.length>=3?'':`<button class="sm pri" data-add="${r.id}">${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}</div>`).join('')}</div>`}
   $('#lib').innerHTML=sug+rows.map(r=>{
     const ok=r.status==='ready',inMix=S.songs.some(s=>s.songId===r.id);
-    const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last&&keyOk(last,r.key.camelot)?'ok':''}" data-kfix="${r.id}" title="${esc(r.key.name)}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}, tap to correct">${esc(r.key.camelot)}${r.key.manual?' ✎':''}</button>`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
+    const meta=ok?`${r.bpm} BPM · ${KEYED===r.id?`<select class="keysel" data-kset="${r.id}" aria-label="Key of ${esc(r.name)}">${KEYLIST.map(([c,n])=>`<option value="${c}" ${c===r.key.camelot?'selected':''}>${c} · ${n}</option>`).join('')}</select>`:`<button class="key keyb ${last?keyCls(keyRel(last,r.key.camelot)):''}" data-kfix="${r.id}" title="${esc(r.key.name)}${last?' · after the last song: '+esc(keyRel(last,r.key.camelot).l):''}${keyQ(r)?' · detection unsure, maybe '+esc((r.key.alt||[]).join(' or ')):''}. Tap to correct the key" aria-label="Key ${esc(r.key.camelot)}${keyQ(r)?', unsure':''}, tap to correct">${esc(r.key.camelot)}${keyQ(r)}${r.key.manual?' ✎':''}</button>${keyQ(r)&&r.key.alt?.length?`<span class="hint kalt"> maybe ${esc(r.key.alt.slice(0,2).join(' / '))}</span>`:''}`} · ${r.lufs} LUFS · ${fmtT(r.dur)}${inMix?' · in mix':''}`:r.status==='error'?'Could not read this file':r.status==='analysing'?'Analysing…':'Waiting to analyse…';
     return `<div class="item ${LSEL.has(r.id)?'on':''}">${ok?`<input type="checkbox" class="lsel" data-lsong="${r.id}" ${LSEL.has(r.id)?'checked':''} aria-label="Select ${esc(r.name)}">`:''}<div class="t"><div>${esc(r.name)}</div>${LABPICK&&LABPICK.row===r.id?labPickHtml():''}<div class="m">${meta}</div></div>${S.kind==='lab'&&S.songs.length>=3?'':`<button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}<button class="sm" data-lab1="${r.id}" ${ok?'':'disabled'} title="Add this song to a lab transition (your mix is not changed)">🧪 Lab</button>${TAGED===r.id?`<input type="text" class="tagin" data-tset="${r.id}" value="${esc((r.tags||[]).join(', '))}" placeholder="tags, comma separated" style="width:180px">`:`<button class="sm" data-tag="${r.id}" aria-label="Tags for ${esc(r.name)}" title="Tags">🏷${(r.tags||[]).length?' '+esc(r.tags.join(', ')):''}</button>`}<button class="sm" data-vox="${r.id}" ${ok?'':'disabled'} aria-label="Add ${esc(r.name)} as a vocal layer" title="Add as a vocal layer (DnB Vocal Maker)">🎤</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
   for(const id of [...LSEL])if(!LIB.has(id))LSEL.delete(id);
   const bar=$('#libSelBar');bar.hidden=!LSEL.size;if(LSEL.size){const sel=[...LSEL].map(id=>LIB.get(id)?.name).filter(Boolean);
@@ -722,7 +753,7 @@ function renderArr(){syncOuts();
       parts.push(`<div class="chips" style="margin-left:28px"><span class="hint" style="margin:0">✂ Split, plays straight on</span><button class="chip" data-tr="${k}">⇄ Make it a transition</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
     else if(k>0){const ka=keyOf(outOf(k)),kb=keyOf(k),v=s.vcur>=0&&s.vers[s.vcur]?' · '+esc(s.vers[s.vcur].name):'';
       const trip=k+1<S.songs.length&&st[k+1]<songQuietEnd(outOf(k))-0.5&&st[k+1]<songQuietEnd(k)-0.5;
-      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?(keyOk(ka,kb)?'<span class="ok">keys match</span>':'<span class="warn">keys may clash</span>'):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
+      parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?relTag(ka,kb):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
     parts.push(`<div class="item mrow${MSEL.includes(s.uid)?' msel':''}" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${esc(s.name)}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.lock?'on':''}" data-lock="${k}" aria-label="${s.lock?'Unlock':'Lock'} the position of ${esc(s.name)}" title="Lock its place in the mix">${s.lock?'🔒':'🔓'}</button><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
   $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below, or try the demo mix.</p>';
@@ -825,8 +856,8 @@ const LADDER=[1,2,4,8,12,16,24,32,48,64,96,128];
 function renderTr(){
   const ix=selIdx();if(ix.length<2)return;const k=curIn(),B=S.songs[k];
   $('#trSub').textContent='Transition '+k+' of '+(S.songs.length-1)+(ix.length>2?' · triple drop':'');
-  const head=(kk)=>{const s=S.songs[kk],rc=recOf(kk),r=ratio(kk),pct=(r-1)*100,ck=curIn(),pt=kk===ck?outOf(ck):kk===outOf(ck)?ck:kk>0?outOf(kk):null,ok=pt!=null&&keyOk(keyOf(pt),keyOf(kk));
-    return `<div class="shead" style="--sc:${COLS[kk%3]}" data-k="${kk}"><i></i><div class="t"><b>${esc(s.name)}</b><span>${s.bpm} BPM${Math.abs(pct)>0.05?` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`:''}${kk>0&&s.inBar?` · comes in at its bar ${+(+s.inBar).toFixed(2)}`:''}</span></div><span class="key ${ok?'ok':''}">${esc(keyOf(kk)||'?')}${s.semi?` (${s.semi>0?'+':''}${s.semi})`:''}</span>${pt!=null&&!ok&&keyOf(kk)&&keyOf(pt)?`<button class="xs fixk" data-a="fixkey" data-fk="${pt}" aria-label="Shift this song's key to match ${esc(S.songs[pt].name)}" title="Shift this song's key to match ${esc(S.songs[pt].name)}">Fix key</button>`:''}${s.semi?`<button class="xs" data-a="unsemi" aria-label="Undo the key shift">↺</button>`:''}<button class="xs ${s.mute?'on':''}" data-a="mute" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-a="solo" aria-label="Solo ${esc(s.name)}">S</button></div>`};
+  const head=(kk)=>{const s=S.songs[kk],rc=recOf(kk),r=ratio(kk),pct=(r-1)*100,ck=curIn(),pt=kk===ck?outOf(ck):kk===outOf(ck)?ck:kk>0?outOf(kk):null,ok=pt!=null&&keyOk(keyOf(pt),keyOf(kk)),kr=pt!=null?keyRel(keyOf(Math.min(kk,pt)),keyOf(Math.max(kk,pt))):null;
+    return `<div class="shead" style="--sc:${COLS[kk%3]}" data-k="${kk}"><i></i><div class="t"><b>${esc(s.name)}</b><span>${s.bpm} BPM${Math.abs(pct)>0.05?` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`:''}${kk>0&&s.inBar?` · comes in at its bar ${+(+s.inBar).toFixed(2)}`:''}</span></div><span class="key ${keyCls(kr)}" title="${kr?esc(kr.l+': '+kr.tip):''}${keyQ(rc)?' · detection unsure, maybe '+esc((rc.key.alt||[]).join(' or ')):''}">${esc(keyOf(kk)||'?')}${keyQ(rc)}${s.semi?` (${s.semi>0?'+':''}${s.semi})`:''}${kr&&kk>pt?' · '+esc(kr.l):''}</span>${pt!=null&&!ok&&keyOf(kk)&&keyOf(pt)?`<button class="xs fixk" data-a="fixkey" data-fk="${pt}" aria-label="Shift this song's key to match ${esc(S.songs[pt].name)}" title="Shift this song's key to match ${esc(S.songs[pt].name)}">Fix key</button>`:''}${s.semi?`<button class="xs" data-a="unsemi" aria-label="Undo the key shift">↺</button>`:''}<button class="xs ${s.mute?'on':''}" data-a="mute" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-a="solo" aria-label="Solo ${esc(s.name)}">S</button></div>`};
   $('#headTop').innerHTML=head(ix[0]);$('#headBot').innerHTML=ix.slice(1).map(head).join('');
   $('#lenTxt').textContent=B.tlen+' bar'+(B.tlen===1?'':'s');
   const last=ix[ix.length-1];
@@ -1115,7 +1146,7 @@ function rowsStatus(){
   document.querySelectorAll('[data-st]').forEach(el=>{const k=+el.dataset.st,s=S.songs[k];if(!s)return;const rc=recOf(k),r=ratio(k),pct=(r-1)*100,q=STAT.get(s.uid);
     let t=`Key ${keyOf(k)||'?'}${rc?.key?' ('+keyName(k)+')':''} · ${rc?.lufs!=null?rc.lufs+' LUFS':''}`;
     if(Math.abs(r-1)>1e-4)t+=` · tempo ${pct>0?'+':''}${pct.toFixed(1)}%`+(S.keyLock?(q!=null?` · key lock preparing ${Math.round(q*100)}%`:''):' · pitch follows tempo');
-    if(k>0&&keyOf(k)&&keyOf(outOf(k)))t+=keyOk(keyOf(outOf(k)),keyOf(k))?' · keys match the song before':' · keys may clash with the song before';
+    if(k>0&&keyOf(k)&&keyOf(outOf(k))){const kr=keyRel(keyOf(outOf(k)),keyOf(k));t+=' · with the song before: '+kr.l+' ('+kr.tip.toLowerCase()+')'}
     el.textContent=t});
 }
 $('#rows').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const k=+b.closest('[data-k]').dataset.k,s=S.songs[k],a=b.dataset.a;
@@ -1505,7 +1536,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=51;
+const EXPORT_GAIN=0.56,APP_VER=52;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1722,7 +1753,7 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
-window.__mix={S:()=>S,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
+window.__mix={S:()=>S,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
 $('#labNew').onclick=labNew;$('#labBack').onclick=labBack;$('#labChain').onclick=labChain;
 $('#labNotes').onchange=e=>{const L=S.lab||(S.lab={});L.notes=e.target.value;save()};
