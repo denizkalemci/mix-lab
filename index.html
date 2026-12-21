@@ -67,7 +67,7 @@ section.folded>:not(h2){display:none!important}.fold{margin-left:10px;vertical-a
 .chip{justify-self:start;margin-left:28px;font-size:13px;min-height:38px;border-style:dashed;background:#121620}
 .chip .ok{color:#7ff0b8}.chip .warn{color:#ffb38a}
 .key{display:inline-block;font:600 12px Inter;padding:0 6px;border-radius:6px;background:#26304a;color:var(--ink)}
-.key.ok{background:#164d33;color:#7ff0b8}.key.mid{background:#1d3c5c;color:#9fd0ff}.key.bad{background:#4a2a22;color:#ffb38a}.krel{font:600 11px Inter;padding:0 5px;border-radius:5px;background:#26304a}.krel.ok{color:#7ff0b8}.krel.mid{color:#9fd0ff}.krel.bad{color:#ffb38a}.kalt{font-size:11px;margin:0}
+.key.ok{background:#164d33;color:#7ff0b8}.cleanbox{background:#161d2e;border:1px solid #2a3552;border-radius:10px;padding:8px 10px;margin:6px 0}.cleanbox input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:none;margin:0;accent-color:var(--acc,#2fe39a)}.clrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;border-bottom:1px solid #222b40;font-size:13px}.clrow .old{color:#8a93a8;text-decoration:line-through;min-width:0;overflow-wrap:anywhere;flex:1 1 200px}.clrow .arr{color:#8a93a8}.clrow .clnew{flex:1 1 200px;min-width:0;font-size:13px;padding:3px 6px}.key.mid{background:#1d3c5c;color:#9fd0ff}.key.bad{background:#4a2a22;color:#ffb38a}.krel{font:600 11px Inter;padding:0 5px;border-radius:5px;background:#26304a}.krel.ok{color:#7ff0b8}.krel.mid{color:#9fd0ff}.krel.bad{color:#ffb38a}.kalt{font-size:11px;margin:0}
 .rowc{display:grid;gap:4px;background:#0f1219;border-radius:10px;padding:8px 10px;border-left:4px solid var(--sc)}
 .rowc .tools{gap:6px}
 .rowc input{width:84px;min-height:38px}
@@ -225,8 +225,9 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <section id="libsec">
   <h2>Your songs</h2>
   <div class="row"><label class="btn pri" for="fadd">Add song files</label><input type="file" id="fadd" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.aiff,.aif,.ogg"><input type="search" id="lq" placeholder="Search songs" aria-label="Search songs"></div>
-  <div class="tools libf"><label class="hint" style="margin:0">BPM</label><input type="number" id="lbMin" placeholder="min" style="width:70px" aria-label="Lowest BPM"><input type="number" id="lbMax" placeholder="max" style="width:70px" aria-label="Highest BPM"><select id="lKey" aria-label="Key filter" style="width:auto"></select><select id="lTag" aria-label="Tag filter" style="width:auto" hidden></select><select id="lSort" aria-label="Sort songs" style="width:auto"><option value="name">Sort: name</option><option value="new">Sort: newest</option><option value="bpm">Sort: BPM</option><option value="key">Sort: key</option></select><span class="hint" id="lCount" style="margin:0"></span><button class="sm" id="keyRep" title="Copies detected and hand-set keys so Claude can tune key detection">Key report</button></div>
+  <div class="tools libf"><label class="hint" style="margin:0">BPM</label><input type="number" id="lbMin" placeholder="min" style="width:70px" aria-label="Lowest BPM"><input type="number" id="lbMax" placeholder="max" style="width:70px" aria-label="Highest BPM"><select id="lKey" aria-label="Key filter" style="width:auto"></select><select id="lTag" aria-label="Tag filter" style="width:auto" hidden></select><select id="lSort" aria-label="Sort songs" style="width:auto"><option value="name">Sort: name</option><option value="new">Sort: newest</option><option value="bpm">Sort: BPM</option><option value="key">Sort: key</option></select><span class="hint" id="lCount" style="margin:0"></span><button class="sm" id="cleanAll" title="Remove (Official Video), (Free Download), label tags and file junk from song names. Artist, title, feat. and remix names stay.">✨ Clean names</button><button class="sm" id="keyRep" title="Copies detected and hand-set keys so Claude can tune key detection">Key report</button></div>
   <p class="hint" id="libinfo">Songs are kept on this device and analysed once for BPM, beat grid, Camelot key and loudness. Green keys mix well with the last song in your mix.</p>
+  <div class="cleanbox" id="cleanBox" hidden></div>
   <div class="tools libselbar" id="libSelBar" hidden></div>
   <div class="lib" id="lib"></div>
 </section>
@@ -274,7 +275,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=53"></script>
+<script src="js/app.js?v=54"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>

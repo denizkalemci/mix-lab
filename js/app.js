@@ -385,12 +385,54 @@ document.addEventListener('change',e=>{const c=e.target.closest('[data-lsel]');i
 // ---------- library ----------
 const LIB=new Map(),FILES=new Map(),DEC=new Map();let queue=[],busy=false;
 const songName=f=>f.name.replace(/\.[^.]+$/,'').replace(/_/g,' ');
+// ---------- name cleaner: strips (Official Video), (Free Download), label tags, file junk; keeps artist, title, feat. and remix/bootleg/VIP ----------
+// keeps artist, title, feat. and remix/bootleg/VIP/edit info; drops video/download/label tags and file junk
+const KEEP=/\b(remix|rmx|bootleg|vip|flip|edit|mix|rework|refix|version|cover|dub|feat|ft|featuring|with|acapella|instrumental)\b/i;
+const JUNK=/\b(official|video|audio|visuali[sz]er|lyrics?|free\s*(download|dl)|download|out now|premiere|hq|hd|4k|1080p|720p|explicit|clean|release|records|recordings|music|monstercat|ncs|ukf|lyric|mv|clip|full\s*track|kbps|mp3|copyright free|no copyright)\b/i;
+function cleanName(n){let s=String(n||'');
+  s=s.replace(/_/g,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/^[0-9a-f]{8}-(?=\S)/i,'');                                  // upload id prefix
+  s=s.replace(/^(?:[\w-]+\.)+(?:com|net|org|io|cc|to|me|app)\s*[-–|]\s*/i,''); // site prefix (y2mate.com - ...)
+  s=s.replace(/^\d{1,3}\s*[.\-–)]\s+/,'');                                 // track number
+  // bracket groups: drop junk ones and label tags, keep remix/feat ones
+  s=s.replace(/\s*[(\[{【]([^()\[\]{}【】]*)[)\]}】]/g,(m,t)=>{const sq=/^\s*[\[{【]/.test(m);
+    if(KEEP.test(t)&&!/\b(official|video|visuali[sz]er|free\s*(download|dl))\b/i.test(t))return m;
+    if(JUNK.test(t)||sq||/^\s*\d+\s*$/.test(t)||/^[A-Za-z0-9_-]{11}$/.test(t.trim()))return '';return m});
+  // unbracketed junk at the end: "- OFFICIAL VIDEO", "Official Music Video", "Free Download", " - Copy", youtube ids
+  for(let i=0;i<4;i++){const b=s;
+    s=s.replace(/\s*[-–|]?\s*\b(official\s+)?(hd\s+|hq\s+)?(music\s+|lyric\s+)?(video|audio|visuali[sz]er|lyrics)\s*$/i,m=>/official|video|visuali|lyric|audio/i.test(m)&&!/^\s*[-–|]?\s*audio\s*$/i.test(m)||/official/i.test(m)?'':m);
+    s=s.replace(/\s*[-–|]?\s*\bof+i+c+i+a+l\s*$/i,'').replace(/\s*[-–|]?\s*\b(monstercat|ncs|ukf|hospital|liquicity|viper|rameses|[a-z]+)\s+release\s*$/i,'').replace(/\s*[-–|]?\s*free\s*(download|dl)\s*$/i,'').replace(/\s*[-–|]?\s*(out now|premiere|hq|hd|4k)\s*$/i,'').replace(/\s*-\s*copy\s*$/i,'').replace(/\s*\(\d+\)\s*$/,'');
+    s=s.replace(/[\s_-]+(?=[A-Za-z0-9_-]{11}$)(?=.*\d)(?=.*[A-Z])(?=.*[a-z])[A-Za-z0-9_-]{11}$/,'');
+    if(s===b)break}
+  s=s.replace(/\bfeat\s+/i,'feat. ').replace(/\bft\s+/i,'ft. ');
+  s=s.replace(/\s+/g,' ').replace(/\s*[-–|,]+\s*$/,'').replace(/^\s*[-–|,]+\s*/,'').replace(/\(\s*\)|\[\s*\]/g,'').trim();
+  return s||String(n)}
+let CLEAN=null; // {ids,rows:[[id,old,new,on]],undo}
+function cleanPlan(ids){return ids.map(id=>LIB.get(id)).filter(r=>r&&!r.demo).map(r=>[r.id,r.name,cleanName(r.name),true]).filter(x=>x[2]!==x[1])}
+function cleanUI(){const el=$('#cleanBox');if(!el)return;el.hidden=!CLEAN;if(!CLEAN)return;
+  const auto='<label class="hint" style="margin:6px 0 0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-clauto="1" '+(localStorage.getItem('mixlab_autoclean')==='1'?'checked':'')+'> Clean names of new songs automatically</label>';
+  if(CLEAN.undo){el.innerHTML='<b>'+CLEAN.undo.length+' name'+(CLEAN.undo.length>1?'s':'')+' cleaned.</b> <button class="sm" data-cl="undo">Undo</button> <button class="sm" data-cl="close">Close</button>'+auto;return}
+  const R=CLEAN.rows;if(!R.length){el.innerHTML='<span class="hint" style="margin:0">All '+(CLEAN.ids.length>1?CLEAN.ids.length+' names look clean already':'of this name looks clean already')+'.</span> <button class="sm" data-cl="close">Close</button>'+auto;return}
+  const on=R.filter(r=>r[3]).length;
+  el.innerHTML='<div class="hint" style="margin:0 0 4px">'+R.length+' name'+(R.length>1?'s':'')+' can be cleaned. Untick any you want to keep, or tap the new name to edit it.</div>'
+   +R.map((r,i)=>'<label class="clrow"><input type="checkbox" data-cli="'+i+'" '+(r[3]?'checked':'')+'><span class="old">'+esc(r[1])+'</span><span class="arr">→</span><input type="text" class="clnew" data-cln="'+i+'" value="'+esc(r[2])+'" aria-label="New name for '+esc(r[1])+'"></label>').join('')
+   +'<div class="tools" style="margin-top:6px"><button class="sm pri" data-cl="go" '+(on?'':'disabled')+'>Clean '+on+' name'+(on===1?'':'s')+'</button><button class="sm" data-cl="close">Cancel</button></div>'+auto}
+function cleanOpen(ids){CLEAN={ids,rows:cleanPlan(ids)};cleanUI();$('#cleanBox').scrollIntoView({block:'nearest',behavior:'smooth'})}
+// rename songs everywhere: library, the open mix, every saved mix and lab (song and vocal names are copies)
+async function renameSongs(map){const ids=Object.keys(map);if(!ids.length)return;
+  for(const id of ids){const r=LIB.get(id);if(!r)continue;if(!r.orig)r.orig=r.name;r.name=map[id];await dbPut('songs',r)}
+  const fix=d=>{let n=0;for(const s of d.songs||[])if(map[s.songId]!=null){s.name=map[s.songId];n++}for(const v of d.vox||[])if(map[v.songId]!=null){v.name=map[v.songId];n++}return n};
+  fix(S);save();await flushMix();
+  for(const m of MIXES){if(m.id===S.mixId)continue;const str=await dbGet('kv','mix:'+m.id);if(!str)continue;try{const d=JSON.parse(str);if(fix(d)){await dbPut('kv',JSON.stringify(d),'mix:'+m.id);if(m.kind==='lab')Object.assign(m,labRow(d))}}catch(e){}}
+  await dbPut('kv',MIXES,'mixes');renderLib();renderAll();if(typeof renderLab==='function')renderLab()}
+
 async function addFiles(list){
   let added=0;
   for(const f of list){
-    if([...LIB.values()].some(r=>r.name===songName(f)&&r.size===f.size))continue;
+    if([...LIB.values()].some(r=>(r.name===songName(f)||r.orig===songName(f)||r.name===cleanName(songName(f)))&&r.size===f.size))continue;
     const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-    const rec={id,name:songName(f),size:f.size,added:Date.now(),status:'queued'};
+    const ac=localStorage.getItem('mixlab_autoclean')==='1',nm0=songName(f),nm=ac?cleanName(nm0):nm0;
+    const rec={id,name:nm,...(nm!==nm0?{orig:nm0}:{}),size:f.size,added:Date.now(),status:'queued'};
     LIB.set(id,rec);FILES.set(id,f);await dbPut('files',f,id);await dbPut('songs',rec);queue.push(id);added++;
   }
   renderLib();runQueue();if(added)toast('Added '+added+' song'+(added>1?'s':'')+'. Analysing…');
@@ -494,7 +536,7 @@ function renderLib(){
     return `<div class="item ${LSEL.has(r.id)?'on':''}">${ok?`<input type="checkbox" class="lsel" data-lsong="${r.id}" ${LSEL.has(r.id)?'checked':''} aria-label="Select ${esc(r.name)}">`:''}<div class="t"><div>${esc(r.name)}</div>${LABPICK&&LABPICK.row===r.id?labPickHtml():''}<div class="m">${meta}</div></div>${S.kind==='lab'&&S.songs.length>=3?'':`<button class="sm" data-add="${r.id}" ${ok?'':'disabled'}>${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}<button class="sm" data-lab1="${r.id}" ${ok?'':'disabled'} title="Add this song to a lab transition (your mix is not changed)">🧪 Lab</button>${TAGED===r.id?`<input type="text" class="tagin" data-tset="${r.id}" value="${esc((r.tags||[]).join(', '))}" placeholder="tags, comma separated" style="width:180px">`:`<button class="sm" data-tag="${r.id}" aria-label="Tags for ${esc(r.name)}" title="Tags">🏷${(r.tags||[]).length?' '+esc(r.tags.join(', ')):''}</button>`}<button class="sm" data-vox="${r.id}" ${ok?'':'disabled'} aria-label="Add ${esc(r.name)} as a vocal layer" title="Add as a vocal layer (DnB Vocal Maker)">🎤</button><button class="sm" data-del="${r.id}" aria-label="Remove song">✕</button></div>`}).join('')||'<p class="hint">No songs yet. Add MP3, WAV, FLAC, AIFF or M4A files.</p>';
   for(const id of [...LSEL])if(!LIB.has(id))LSEL.delete(id);
   const bar=$('#libSelBar');bar.hidden=!LSEL.size;if(LSEL.size){const sel=[...LSEL].map(id=>LIB.get(id)?.name).filter(Boolean);
-    bar.innerHTML=`<b>${LSEL.size} selected</b><span class="hint" style="margin:0;flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sel.join(' · '))}</span>${S.kind==='lab'&&LSEL.size>3-S.songs.length?'':`<button class="sm pri" data-lsadd="1">${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}${LSEL.size>3?'<span class="hint" style="margin:0">A lab holds up to 3 songs</span>':'<button class="sm" data-lslab="1">🧪 Lab</button>'}<button class="sm" data-lsall="1">Select all shown</button><button class="sm" data-lsclr="1">Clear</button>${LABPICK&&LABPICK.row==='sel'&&LSEL.size<=3?'<div style="flex-basis:100%">'+labPickHtml()+'</div>':''}`}
+    bar.innerHTML=`<b>${LSEL.size} selected</b><span class="hint" style="margin:0;flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sel.join(' · '))}</span>${S.kind==='lab'&&LSEL.size>3-S.songs.length?'':`<button class="sm pri" data-lsadd="1">${S.kind==='lab'?'+ This lab':'+ Mix'}</button>`}${LSEL.size>3?'<span class="hint" style="margin:0">A lab holds up to 3 songs</span>':'<button class="sm" data-lslab="1">🧪 Lab</button>'}<button class="sm" data-lsclean="1">✨ Clean names</button><button class="sm" data-lsall="1">Select all shown</button><button class="sm" data-lsclr="1">Clear</button>${LABPICK&&LABPICK.row==='sel'&&LSEL.size<=3?'<div style="flex-basis:100%">'+labPickHtml()+'</div>':''}`}
 }
 let LSEL=new Set(),LABPICK=null;
 function labPickHtml(){const labs=MIXES.filter(x=>x.kind==='lab').sort((a,b)=>b.t-a.t),need=LABPICK.row==='sel'?LSEL.size:LABPICK.ids.length;
@@ -509,6 +551,7 @@ function addMany(ids){ids=ids.filter(id=>LIB.get(id)?.status==='ready');if(S.kin
 $('#libSelBar').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.lsadd){addMany([...LSEL]);LSEL.clear();renderLib();return}
   if(d.lslab){LABPICK=LABPICK&&LABPICK.row==='sel'?null:{row:'sel',ids:[...LSEL]};renderLib();return}
+  if(d.lsclean){cleanOpen([...LSEL]);return}
   if(d.lsall){document.querySelectorAll('#lib .lsel').forEach(c=>LSEL.add(c.dataset.lsong));renderLib();return}
   if(d.lsclr){LSEL.clear();LABPICK=null;renderLib();return}
   if(d.lpno){LABPICK=null;renderLib();return}
@@ -1536,7 +1579,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=53;
+const EXPORT_GAIN=0.56,APP_VER=54;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1753,8 +1796,18 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
-window.__mix={S:()=>S,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
+window.__mix={S:()=>S,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
+$('#cleanAll').onclick=()=>cleanOpen([...LIB.values()].filter(r=>!r.demo).map(r=>r.id));
+$('#cleanBox').addEventListener('change',e=>{const t=e.target;if(t.dataset.cli!=null){CLEAN.rows[+t.dataset.cli][3]=t.checked;cleanUI()}if(t.dataset.clauto!=null){localStorage.setItem('mixlab_autoclean',t.checked?'1':'0');toast(t.checked?'New songs get clean names when you add them.':'New songs keep their file names.')}});
+$('#cleanBox').addEventListener('input',e=>{const t=e.target;if(t.dataset.cln!=null){const r=CLEAN.rows[+t.dataset.cln];r[2]=t.value;if(!r[3]){r[3]=true;const c=$('#cleanBox [data-cli="'+t.dataset.cln+'"]');if(c)c.checked=true}const on=CLEAN.rows.filter(r=>r[3]).length,g=$('#cleanBox [data-cl="go"]');if(g){g.disabled=!on;g.textContent='Clean '+on+' name'+(on===1?'':'s')}}});
+$('#cleanBox').addEventListener('keydown',e=>{if(e.target.dataset.cln!=null){e.stopPropagation();if(e.key==='Enter')$('#cleanBox [data-cl="go"]')?.click()}});
+$('#cleanBox').addEventListener('click',async e=>{const b=e.target.closest('[data-cl]');if(!b)return;const a=b.dataset.cl;
+  if(a==='close'){CLEAN=null;cleanUI();return}
+  if(a==='go'){const map={},undo=[];for(const[id,old,nw,on]of CLEAN.rows){const n=String(nw).replace(/\s+/g,' ').trim();if(on&&n&&n!==old&&LIB.has(id)){map[id]=n;undo.push([id,old])}}
+    if(!undo.length){CLEAN=null;cleanUI();return}await renameSongs(map);CLEAN={undo};cleanUI();toast('Cleaned '+undo.length+' name'+(undo.length>1?'s':'')+', also in your saved mixes and labs.');return}
+  if(a==='undo'){const map={};for(const[id,old]of CLEAN.undo)map[id]=old;await renameSongs(map);CLEAN=null;cleanUI();toast('Names put back.')}});
+
 $('#labNew').onclick=labNew;$('#labBack').onclick=labBack;$('#labChain').onclick=labChain;
 $('#labNotes').onchange=e=>{const L=S.lab||(S.lab={});L.notes=e.target.value;save()};
 $('#toLab').onclick=async()=>{const ix=selIdx();if(ix.length<2)return;const d=await sendToLab(ix);toast('Saved to the Lab as “'+d.mixName+'”. Find it in Arrange under Transition Lab.')};
