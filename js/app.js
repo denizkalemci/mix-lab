@@ -299,7 +299,7 @@ function nextDrop(p){if(!AUTO)return null;let best=null;S.songs.forEach((s,k)=>{
 
 // ---------- worker ----------
 let WK=null,wid=0;const wcb=new Map();
-try{WK=new Worker('js/worker.js?v=9');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
+try{WK=new Worker('js/worker.js?v=10');WK.onmessage=e=>{const m=e.data,c=wcb.get(m.id);if(!c)return;if(m.type==='progress'){c.prog&&c.prog(m.p);return}wcb.delete(m.id);m.type==='error'?c.rej(new Error(m.message)):c.res(m)}}catch(e){WK=null}
 const work=(msg,tr,prog)=>new Promise((res,rej)=>{if(!WK)return rej(new Error('Analysis is not available in this browser'));const id=++wid;wcb.set(id,{res,rej,prog});WK.postMessage({...msg,id},tr||[])});
 async function analyzeBuf(b){
   const L=b.getChannelData(0).slice(),R=(b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)).slice();
@@ -432,7 +432,7 @@ async function loadLib(){
   setTimeout(rekeyOld,4000);
 }
 // songs analysed before key detection v2 get their key read again in the background; hand-set keys stay, only .auto updates
-const KEY_V=2;let REKEY=false;
+const KEY_V=3;let REKEY=false;
 async function rekeyOld(){if(REKEY||!WK)return;REKEY=true;let n=0,ch=0;
   try{for(const r of [...LIB.values()]){if(r.demo||r.status!=='ready'||(r.key?.v||1)>=KEY_V)continue;
     while(busy||live||loading)await new Promise(z=>setTimeout(z,3000));
@@ -1536,7 +1536,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=52;
+const EXPORT_GAIN=0.56,APP_VER=53;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));

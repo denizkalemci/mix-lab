@@ -79,7 +79,7 @@ function fft(re, im) {
 // electronic-music key shapes (Faraldo's EDMA), a lean towards minor. Unsure results (small gap to the runner-up) are flagged.
 const MAJ = [0.16519551, 0.04749026, 0.08293076, 0.06687112, 0.09994645, 0.09274123, 0.05294487, 0.13159476, 0.05218986, 0.07443653, 0.06940723, 0.0642515];
 const MIN = [0.17235348, 0.04, 0.0761009, 0.12924156, 0.05305753, 0.09207431, 0.05257713, 0.13544541, 0.0794455, 0.05411675, 0.07733641, 0.05440679];
-const KEY_VER = 2, MINOR_LEAN = 0.1, UNSURE = 0.05;
+const KEY_VER = 3, MINOR_LEAN = 0.1, UNSURE = 0.05;
 const NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 function camelot(pc, minor) { const rel = minor ? (pc + 3) % 12 : pc; return ((rel * 7 + 7) % 12 + 1) + (minor ? 'A' : 'B'); }
 const nrm = (a) => { let m = 0; for (const v of a) m = Math.max(m, v); return Array.from(a, (v) => +(v / (m || 1)).toFixed(4)); };
@@ -107,12 +107,12 @@ function detectKey(x, sr, extra) {
   const pc = new Int8Array(nb), cw = new Float32Array(nb), band = new Int8Array(nb);
   for (let b = 0; b < nb; b++) { const fq = (k0 + b) * sr / N, md = 69 + 12 * Math.log2(fq / 440) - tune / 100, r = Math.round(md);
     pc[b] = ((r % 12) + 12) % 12; cw[b] = Math.max(0, 1 - Math.abs(md - r) * 2.5); band[b] = fq < 160 ? 0 : fq < 500 ? 1 : 2; }
-  const BW = [1, 1, 0.5], chroma = new Float64Array(12), chB = new Float64Array(12), chT = new Float64Array(12), fr = new Float64Array(36);
+  const BW = [1, 1.5, 1], chroma = new Float64Array(12), chB = new Float64Array(12), chT = new Float64Array(12), fr = new Float64Array(36);
   for (let f = 0; f < nf; f++) {
     fr.fill(0); const o = f * nb;
     for (let b = 0; b < nb; b++) fr[band[b] * 12 + pc[b]] += S[o + b] * cw[b];
     for (let g = 0; g < 3; g++) { let mx = 0; for (let p = 0; p < 12; p++) mx = Math.max(mx, fr[g * 12 + p]); if (mx < 1e-9) continue;
-      for (let p = 0; p < 12; p++) { const v = (fr[g * 12 + p] / mx) ** 2; chroma[p] += BW[g] * v; if (g === 0) chB[p] += v; else chT[p] += v; } }
+      for (let p = 0; p < 12; p++) { const v = fr[g * 12 + p] / mx; chroma[p] += BW[g] * v; if (g === 0) chB[p] += v; else chT[p] += v; } }
   }
   const corr = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12; let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; } return n / Math.sqrt(da * db || 1); };
   const scores = [];
