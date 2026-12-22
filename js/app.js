@@ -1638,7 +1638,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=57;
+const EXPORT_GAIN=0.56,APP_VER=58;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1655,11 +1655,12 @@ function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/
     if(drop>0){drop--;return o}oL[o]=xl*g;oR[o]=xr*g;return o+1}
   return{run(L,R){const oL=new Float32Array(L.length),oR=new Float32Array(L.length);let o=0;for(let i=0;i<L.length;i++)o=step(L[i],R[i],oL,oR,o);return[oL.subarray(0,o),oR.subarray(0,o)]},
     flush(){const z=new Float32Array(La);return this.run(z,z)}}}
-async function renderRange(from,to,onChunk,prog){const LIM=makeLimiter(44100);const raw=onChunk||(async()=>{});prog=prog||(()=>{});onChunk=async([L,R])=>{const o=LIM.run(L,R);if(o[0].length)await raw(o)};
+async function renderRange(from,to,onChunk,prog,opt){opt=opt||{};const LIM=opt.ref?{run:(L,R)=>[L,R],flush:()=>[new Float32Array(0)]}:makeLimiter(44100);const raw=onChunk||(async()=>{});prog=prog||(()=>{});onChunk=async([L,R])=>{const o=LIM.run(L,R);if(o[0].length)await raw(o)};
   // render [from,to) in chunks of 32 bars; 4 bars of warm-up are rendered and dropped so filters and echoes carry over
-  const sr=44100,PRE=4,CH=32,k2=spb();
-  for(let a=from;a<to;a+=CH){
-    const b=Math.min(to,a+CH),r0=Math.max(from-PRE,a-PRE),len=Math.ceil((b-r0)*k2*sr);
+  // opt.ref: the export check's reference render: low sample rate, longer warm-up and chunk edges that don't line up with the export's
+  const sr=opt.sr||44100,PRE=opt.pre||4,CH=opt.ch||32,k2=spb(),first=opt.first||CH;
+  for(let a=from;a<to;a+=(a===from?first:CH)){
+    const b=Math.min(to,a+(a===from?first:CH)),r0=Math.max(from-PRE,a-PRE),len=Math.ceil((b-r0)*k2*sr);
     const need=S.songs.map((s,k)=>k).filter(k=>overl(k,r0,b));
     // keep every buffer this chunk needs (the cache used to drop earlier ones while later ones were prepared, so songs went missing)
     RKEEP.clear();need.forEach(k=>RKEEP.add(pkey(k)));(S.vox||[]).forEach(v=>{if(voxOver(v,r0,b+1))RKEEP.add(voxKey(v))});
@@ -1696,11 +1697,50 @@ async function exportMix(full,rng){
     const row=document.createElement('div');row.className='chips';row.style.marginTop='10px';
     const sv=document.createElement('button');sv.className='pri';sv.textContent='Save MP3';
     sv.onclick=async()=>{try{if(!dl)throw{code:'unavailable'};await dl.save({filename:name,data:blob});toast('Saved.')}catch(e){if(e&&e.code==='declined')return;const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()}};
-    row.append(sv);res.append(row);pr(1);
+    const ck=document.createElement('button');ck.textContent='🔍 Check export';ck.title='Renders the same part again a different way and lists bars where the MP3 sounds different';ck.onclick=()=>{ck.disabled=true;exportCheckUI(blob,from,to)};
+    row.append(sv,ck);res.append(row);pr(1);
     msg.textContent=`Done: ${(secs/60).toFixed(1)} min, ${(blob.size/1048576).toFixed(1)} MB. Listen here or save it.`;
   }catch(e){RKEEP.clear();msg.textContent='Export failed: '+(e.message||e)}
   $('#exT').disabled=$('#exF').disabled=false;
 }
+// ---------- export check: decode the MP3, render the same range again a different way, and compare them bar by bar ----------
+// The reference uses other chunk edges, a longer warm-up and no limiter, so a fault tied to how the export was cut up
+// (a ramp freezing at a chunk edge, a song missing from one chunk) shows up as a difference in level, bass or highs.
+function bq(x,type,f,sr){const w=2*Math.PI*f/sr,al=Math.sin(w)/(2*Math.SQRT1_2),c=Math.cos(w);let b0,b1,b2;
+  if(type==='lp'){b0=(1-c)/2;b1=1-c;b2=b0}else{b0=(1+c)/2;b1=-(1+c);b2=b0}const a0=1+al,a1=-2*c,a2=1-al;
+  const y=new Float32Array(x.length);let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=(b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
+function barFeats(x,sr,spbSec,n){const lo=bq(x,'lp',150,sr),hi=bq(x,'hp',2500,sr),db=e=>10*Math.log10(e+1e-12),out=[];
+  for(let b=0;b<n;b++){const i0=Math.floor(b*spbSec*sr),i1=Math.min(x.length,Math.floor((b+1)*spbSec*sr));if(i1-i0<10){out.push(null);continue}let t=0,l=0,h=0;
+    for(let i=i0;i<i1;i++){t+=x[i]*x[i];l+=lo[i]*lo[i];h+=hi[i]*hi[i]}const m=i1-i0;out.push({t:db(t/m),l:db(l/m),h:db(h/m)})}return out}
+// best lag (in samples) of b against a, from their short-time energy over the first minute
+function bestLag(a,b,sr){const hop=Math.round(sr*0.005),N=Math.min(Math.floor(Math.min(a.length,b.length,sr*60)/hop),12000),ea=new Float32Array(N),eb=new Float32Array(N);
+  for(let i=0;i<N;i++){let x=0,y=0;for(let j=i*hop;j<(i+1)*hop;j++){x+=a[j]*a[j];y+=b[j]*b[j]}ea[i]=Math.sqrt(x);eb[i]=Math.sqrt(y)}
+  let best=0,bv=-1e9;const M=Math.round(0.3*sr/hop);for(let d=-M;d<=M;d++){let c=0;for(let i=Math.max(0,-d);i<N&&i+d<N;i++)c+=ea[i]*eb[i+d];if(c>bv){bv=c;best=d}}return best*hop}
+async function exportCheck(blob,from,to,prog){prog=prog||(()=>{});const sr=11025,k2=spb();
+  const ab=await blob.arrayBuffer(),dec=await ctx().decodeAudioData(ab);
+  const oc=new OfflineAudioContext(1,Math.ceil(dec.duration*sr),sr),src=oc.createBufferSource();src.buffer=dec;src.connect(oc.destination);src.start();
+  const ex=(await oc.startRendering()).getChannelData(0);prog(0.1);
+  const parts=[];await renderRange(from,to,async([L,R])=>{const m=new Float32Array(L.length);for(let i=0;i<L.length;i++)m[i]=(L[i]+R[i])/2;parts.push(m)},v=>prog(0.1+0.8*v),{ref:true,sr,pre:16,ch:29,first:13});
+  const n0=parts.reduce((a,x)=>a+x.length,0),ref=new Float32Array(n0);{let i=0;for(const x of parts){ref.set(x,i);i+=x.length}}
+  for(let i=0;i<ref.length;i++)ref[i]*=0.85; // the export's limiter ceiling, roughly
+  const lag=bestLag(ref,ex,sr),exA=lag>0?ex.subarray(lag):ex;
+  const nb=Math.floor(Math.min(ref.length,exA.length)/(k2*sr)),A=barFeats(ref,sr,k2,nb),B=barFeats(exA,sr,k2,nb);prog(0.97);
+  const bad=[];for(let i=0;i<nb;i++){const a=A[i],b=B[i];if(!a||!b||a.t<-42&&b.t<-42)continue;const why=[];
+    const dt=b.t-a.t;if(Math.abs(dt)>4)why.push(dt<0?'quieter':'louder');
+    if(a.l>-48||b.l>-48){const dl=(b.l-b.t)-(a.l-a.t);if(Math.abs(dl)>6)why.push(dl<0?'less bass':'more bass')}
+    if(a.h>-52||b.h>-52){const dh=(b.h-b.t)-(a.h-a.t);if(Math.abs(dh)>6)why.push(dh<0?'muffled (less highs)':'brighter (more highs)')}
+    if(why.length)bad.push({bar:from+i,why})}
+  // join neighbouring bars with the same problem into one spot
+  const spots=[];for(const x of bad){const l=spots[spots.length-1],k=x.why.join(', ');if(l&&l.key===k&&x.bar-l.b1<=1)l.b1=x.bar;else spots.push({b0:x.bar,b1:x.bar,key:k})}
+  return{bars:nb,spots,lag}}
+function exportCheckUI(blob,from,to){const host=$('#exRes');let el=$('#exChk');if(!el){el=document.createElement('div');el.id='exChk';el.className='note';el.style.marginTop='10px';host.append(el)}
+  el.textContent='Checking the export against the mix… 0%';
+  exportCheck(blob,from,to,v=>{el.textContent='Checking the export against the mix… '+Math.round(v*100)+'%'}).then(r=>{
+    const tm=b=>fmtT(Math.max(0,(b)*spb()));
+    if(!r.spots.length){el.innerHTML='<b>✓ Export check passed.</b> All '+r.bars+' bars match the mix in level, bass and highs.';return}
+    el.innerHTML='<b>'+r.spots.length+' spot'+(r.spots.length>1?'s':'')+' sound different in the export:</b>'+r.spots.slice(0,30).map(x=>'<div class="item"><div class="t"><div>Bar '+(+x.b0.toFixed(0))+(x.b1>x.b0?'–'+(+(x.b1+1).toFixed(0)):'')+' ('+tm(x.b0)+'): '+esc(x.key)+'</div></div><button class="sm" data-exgo="'+x.b0+'">Go there</button></div>').join('')+(r.spots.length>30?'<div class="hint">…and '+(r.spots.length-30)+' more.</div>':'')+'<div class="hint" style="margin:6px 0 0">Play these bars in the app and compare them with the MP3. Please tell Claude which ones really differ.</div>'
+  }).catch(e=>{el.textContent='The check could not run: '+(e.message||e)})}
+$('#exRes').addEventListener('click',e=>{const b=e.target.closest('[data-exgo]');if(!b)return;if(S.view!=='arrange')setView('arrange');seekTo(+b.dataset.exgo);document.getElementById('arr')?.scrollIntoView({behavior:'smooth'});toast('Playhead moved to bar '+b.dataset.exgo+'. Press Play to hear the mix there.')});
 $('#exT').onclick=()=>exportMix(false);$('#exF').onclick=()=>exportMix(true);
 (async()=>{try{if(window.claude&&claude.use)dl=await claude.use('downloads')}catch(e){}})();
 // ---------- Spotify playlists ----------
@@ -1855,7 +1895,7 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
-window.__mix={S:()=>S,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
+window.__mix={S:()=>S,exportCheck,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
 $('#cleanAll').onclick=()=>cleanOpen([...LIB.values()].filter(r=>!r.demo).map(r=>r.id));
 $('#cleanBox').addEventListener('change',e=>{const t=e.target;if(t.dataset.cli!=null){CLEAN.rows[+t.dataset.cli][3]=t.checked;cleanUI()}if(t.dataset.clauto!=null){localStorage.setItem('mixlab_autoclean',t.checked?'1':'0');toast(t.checked?'New songs get clean names when you add them.':'New songs keep their file names.')}});
