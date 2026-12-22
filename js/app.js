@@ -44,7 +44,7 @@ let svT=0,lastSnap=0;
 function save(){S.savedAt=Date.now();if(!S.mixId){S.mixId=uid();S.mixName=S.mixName||'Mix 1'}const j=JSON.stringify(S);try{localStorage.setItem('mixlab1',j)}catch(e){}
   clearTimeout(svT);svT=setTimeout(async()=>{await dbPut('kv',j,'project');await dbPut('kv',j,'mix:'+S.mixId);await mixMeta();
     if(Date.now()-lastSnap>60000){lastSnap=Date.now();const sn=(await dbGet('kv','snaps'))||[];sn.unshift({t:Date.now(),s:j});await dbPut('kv',sn.slice(0,30),'snaps');snapList()}
-    $('#saveInfo').textContent='Saved on this device at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'},400)}
+    $('#saveInfo').textContent='Saved on this device at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.';const sh=$('#saveHead');if(sh)sh.textContent='saved '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})},400)}
 // ---------- saved mixes ----------
 let MIXES=[];
 async function mixMeta(){let m=(await dbGet('kv','mixes'))||[];const i=m.findIndex(x=>x.id===S.mixId);const row={id:S.mixId,name:S.mixName||'Mix',t:Date.now(),n:S.songs.length,kind:S.kind||'mix'};if(S.kind==='lab')Object.assign(row,labRow(S));if(i<0)m.push(row);else m[i]=row;MIXES=m;await dbPut('kv',m,'mixes');mixUI2()}
@@ -56,8 +56,27 @@ $('#mixSel').onchange=async e=>{const id=e.target.value;if(id===S.mixId)return;a
 $('#mixNew').onclick=async()=>{await flushMix();const n=MIXES.filter(x=>x.kind!=='lab').length+1;await loadMix(JSON.stringify({v:2,songs:[],mixId:uid(),mixName:'Mix '+n,master:S.master??1,keyLock:S.keyLock,loud:S.loud}));toast('New empty mix. Add songs from Your songs below.')};
 $('#mixDup').onclick=async()=>{await flushMix();const c=JSON.parse(JSON.stringify(S));c.mixId=uid();c.mixName=(S.mixName||'Mix')+' copy';await loadMix(JSON.stringify(c));toast('Made a copy. Changes here leave the original alone.')};
 $('#mixName').onchange=e=>{S.mixName=e.target.value.trim()||S.mixName;save()};
-$('#mixDel').onclick=async()=>{const b=$('#mixDel');if(MIXES.filter(x=>x.kind!=='lab').length<2||S.kind==='lab')return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.sure='';b.textContent='Delete mix'},2500);return}
-  b.dataset.sure='';b.textContent='Delete mix';const gone=S.mixId,name=S.mixName;MIXES=MIXES.filter(x=>x.id!==gone);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+gone);const nx=MIXES.find(x=>x.kind!=='lab');const str=await dbGet('kv','mix:'+nx.id);await loadMix(str);toast('Deleted '+name+'. Your songs are still in Your songs.')};
+// deleting a mix or lab moves it to Recently deleted (kv 'trash', 30 days, 15 items) so it can be brought back
+const TRASH_DAYS=30;
+async function trashGet(){const t=((await dbGet('kv','trash'))||[]).filter(x=>Date.now()-x.t<TRASH_DAYS*864e5);return t}
+async function trashPut(id){const m=MIXES.find(x=>x.id===id);const data=id===S.mixId?JSON.stringify(S):await dbGet('kv','mix:'+id);if(!data)return;const t=await trashGet();t.unshift({id,name:m?.name||'Mix',kind:m?.kind||'mix',n:m?.n||0,t:Date.now(),data});await dbPut('kv',t.slice(0,15),'trash');trashUI()}
+async function trashUI(){const t=await trashGet(),b=$('#trashBtn');if(!b)return;b.hidden=!t.length;b.textContent='↩ Recently deleted ('+t.length+')'}
+async function trashRestore(id){const t=await trashGet(),x=t.find(y=>y.id===id);if(!x)return;await flushMix();
+  let d=JSON.parse(x.data);if(MIXES.some(m=>m.id===id)){d.mixId=uid();}const nid=d.mixId||id;d.mixId=nid;await dbPut('kv',JSON.stringify(d),'mix:'+nid);
+  MIXES.push(Object.assign({id:nid,name:d.mixName||x.name,t:Date.now(),n:(d.songs||[]).length,kind:d.kind||'mix'},d.kind==='lab'?labRow(d):{}));await dbPut('kv',MIXES,'mixes');
+  await dbPut('kv',t.filter(y=>y.id!==id),'trash');await loadMix(JSON.stringify(d));$('#trashBox').hidden=true;$('#mixDelBox').hidden=true;trashUI();if(typeof renderLab==='function')renderLab();toast('Brought back '+(d.mixName||x.name)+'.')}
+$('#trashBtn').onclick=async()=>{const el=$('#trashBox');if(!el.hidden){el.hidden=true;return}const t=await trashGet();
+  el.innerHTML='<div class="t"><b>Recently deleted</b> <span class="hint" style="margin:0">kept for '+TRASH_DAYS+' days</span></div>'+t.map(x=>'<div class="item" style="flex-basis:100%"><div class="t"><div>'+esc(x.name)+(x.kind==='lab'?' (lab)':'')+'</div><div class="m">'+x.n+' song'+(x.n===1?'':'s')+' · deleted '+new Date(x.t).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'})+'</div></div><button class="sm pri" data-trest="'+esc(x.id)+'">Bring back</button></div>').join('')+'<button class="sm" data-tclose="1">Close</button>';el.hidden=false};
+$('#trashBox').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.trest)trashRestore(b.dataset.trest);if(b.dataset.tclose)$('#trashBox').hidden=true};
+$('#mixDel').onclick=()=>{const el=$('#mixDelBox');if(S.kind==='lab')return toast('Delete labs from the Transition Lab list.');
+  if(MIXES.filter(x=>x.kind!=='lab').length<2){el.innerHTML='<div class="t">This is your only mix, so it can\'t be deleted. Make a new mix first if you want to start over.</div><button class="sm" data-dno="1">OK</button>';el.hidden=false;return}
+  el.innerHTML='<div class="t">Delete <b>'+esc(S.mixName||'this mix')+'</b> ('+S.songs.length+' song'+(S.songs.length===1?'':'s')+')? It goes to Recently deleted, where you can bring it back for '+TRASH_DAYS+' days. Your song files are not touched.</div><button class="sm" data-dno="1">Keep it</button><button class="sm danger" data-dyes="1">Delete it</button>';el.hidden=false};
+$('#mixDelBox').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const el=$('#mixDelBox');
+  if(b.dataset.dno){el.hidden=true;return}
+  if(b.dataset.dundo){trashRestore(b.dataset.dundo);return}
+  if(b.dataset.dyes){const gone=S.mixId,name=S.mixName;clearTimeout(svT);await trashPut(gone);MIXES=MIXES.filter(x=>x.id!==gone);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+gone);
+    const nx=MIXES.find(x=>x.kind!=='lab');const str=await dbGet('kv','mix:'+nx.id);await loadMix(str);
+    el.innerHTML='<div class="t">Deleted <b>'+esc(name)+'</b>. It\'s in Recently deleted for '+TRASH_DAYS+' days.</div><button class="sm pri" data-dundo="'+esc(gone)+'">Undo</button><button class="sm" data-dno="1">Close</button>';el.hidden=false}};
 async function snapList(){const sn=(await dbGet('kv','snaps'))||[];$('#snaps').innerHTML=sn.length?sn.map((x,k)=>`<option value="${k}">${new Date(x.t).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'})}</option>`).join(''):'<option>No earlier versions yet</option>';$('#snapGo').disabled=!sn.length}
 $('#snapGo').onclick=async()=>{const sn=(await dbGet('kv','snaps'))||[];const x=sn[+$('#snaps').value];if(!x)return;snap();restore(x.s);toast('Restored the version from '+new Date(x.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.')};
 
@@ -382,7 +401,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-lope
   if(d.lgo){const row=b.closest('.labrow');return labAddTo(d.lgo,row.querySelector('[data-lmix]').value,row.querySelector('[data-lpos]').value)}
   if(d.lmp3){if(S.mixId!==d.lmp3)await labOpen(d.lmp3);const r=labRange();if(!r)return toast('This lab transition needs 2 songs.');document.getElementById('out')?.scrollIntoView({behavior:'smooth'});return exportMix(true,r)}
   if(d.ldel){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='?';setTimeout(()=>{b.dataset.sure='';b.textContent='✕'},2500);return}
-    const id=d.ldel;MIXES=MIXES.filter(x=>x.id!==id);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+id);LABSEL.delete(id);if(S.mixId===id){clearTimeout(svT);return labBack(true)}renderLab();toast('Lab transition deleted.')}});
+    const id=d.ldel;await trashPut(id);MIXES=MIXES.filter(x=>x.id!==id);await dbPut('kv',MIXES,'mixes');await dbDel('kv','mix:'+id);LABSEL.delete(id);if(S.mixId===id){clearTimeout(svT);return labBack(true)}renderLab();toast('Lab transition deleted. Bring it back from ↩ Recently deleted at the top of Arrange.')}});
 document.addEventListener('change',e=>{const c=e.target.closest('[data-lsel]');if(!c)return;c.checked?LABSEL.add(c.dataset.lsel):LABSEL.delete(c.dataset.lsel);renderLab()});
 
 // ---------- library ----------
@@ -474,7 +493,7 @@ async function loadLib(){
   fixSel();renderLib();renderAll();runQueue();snapList();
   MIXES=(await dbGet('kv','mixes'))||[];save();
   if(S.songs.some(s=>String(s.songId).startsWith('demo')&&!LIB.has(s.songId)))demo(true);
-  setTimeout(rekeyOld,4000);
+  setTimeout(rekeyOld,4000);trashUI();
 }
 // songs analysed before key detection v2 get their key read again in the background; hand-set keys stay, only .auto updates
 const KEY_V=3;let REKEY=false;
@@ -1638,7 +1657,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=58;
+const EXPORT_GAIN=0.56,APP_VER=59;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1897,6 +1916,8 @@ document.addEventListener('keydown',e=>{
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
 window.__mix={S:()=>S,exportCheck,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
+{const tg=(btn,sec,cls)=>{const b=$(btn);b.onclick=()=>{const on=$(sec).classList.toggle(cls);b.setAttribute('aria-expanded',on);b.classList.toggle('on',on)}};tg('#libFilt','#libsec','showf');tg('#libMore','#libsec','showm');tg('#exMore','#out','showm')}
+{const fl=()=>{const on=!!($('#lbMin').value||$('#lbMax').value||$('#lKey').value||($('#lTag')&&$('#lTag').value));$('#libFilt').textContent=on?'Filters ●':'Filters';if(on)$('#libsec').classList.add('showf')};document.querySelector('#libsec .libf').addEventListener('input',fl);document.querySelector('#libsec .libf').addEventListener('change',fl)}
 $('#cleanAll').onclick=()=>cleanOpen([...LIB.values()].filter(r=>!r.demo).map(r=>r.id));
 $('#cleanBox').addEventListener('change',e=>{const t=e.target;if(t.dataset.cli!=null){CLEAN.rows[+t.dataset.cli][3]=t.checked;cleanUI()}if(t.dataset.clauto!=null){localStorage.setItem('mixlab_autoclean',t.checked?'1':'0');toast(t.checked?'New songs get clean names when you add them.':'New songs keep their file names.')}});
 $('#cleanBox').addEventListener('input',e=>{const t=e.target;if(t.dataset.cln!=null){const r=CLEAN.rows[+t.dataset.cln];r[2]=t.value;if(!r[3]){r[3]=true;const c=$('#cleanBox [data-cli="'+t.dataset.cln+'"]');if(c)c.checked=true}const on=CLEAN.rows.filter(r=>r[3]).length,g=$('#cleanBox [data-cl="go"]');if(g){g.disabled=!on;g.textContent='Clean '+on+' name'+(on===1?'':'s')}}});
@@ -1926,7 +1947,9 @@ document.querySelectorAll('.snapSel').forEach(sel=>{sel.value=String(S.snap??'au
 // hide/show whole sections and the song list (remembered on this device)
 {const FK='mixlab_fold';let F={};try{F=JSON.parse(localStorage.getItem(FK)||'{}')}catch(e){}
  const setF=(id,on)=>{F[id]=on;try{localStorage.setItem(FK,JSON.stringify(F))}catch(e){}};
- const mk=(id,el,apply)=>{const b=document.createElement('button');b.className='xs fold';const upd=()=>{const on=!!F[id];apply(on);b.textContent=on?'Show':'Hide';b.setAttribute('aria-expanded',!on)};b.onclick=()=>{setF(id,!F[id]);upd()};el.append(b);upd()};
+ // sections you rarely need start folded until you open them once
+ const DEF={mixset:true,plsec:true,vidsec:true,bksec:true};
+ const mk=(id,el,apply)=>{const b=document.createElement('button');b.className='xs fold';const upd=()=>{const on=id in F?!!F[id]:!!DEF[id];apply(on);b.textContent=on?'Show':'Hide';b.setAttribute('aria-expanded',!on)};b.onclick=()=>{setF(id,!(id in F?!!F[id]:!!DEF[id]));upd()};el.append(b);upd()};
  document.querySelectorAll('section>h2').forEach(h=>{const sec=h.parentElement;if(!sec.id||sec.id==='arr'||sec.id==='tr')return;mk(sec.id,h,on=>sec.classList.toggle('folded',on))});
  const lh=document.getElementById('mlHead');if(lh)mk('mixlist',lh,on=>{$('#mixlist').hidden=on});
  window.SUGF=()=>!!F.sug;document.addEventListener('click',e=>{const b=e.target.closest('[data-sugf]');if(!b)return;setF('sug',!F.sug);renderLib()})}
