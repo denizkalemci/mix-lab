@@ -22,7 +22,7 @@ function migrate(j){
   if(!j.decks)return null;
   const o={v:2,songs:[],mixBpm:j.mixBpm||0,keyLock:j.keyLock!==false,loud:j.loud!==false,echo:j.echo||0.75,view:'arrange',sel:[],pair:0,lane:j.lane&&j.lane!=='loops'?j.lane:'vol',play:0,va:0,vb:32,loop:false,savedAt:j.savedAt||0};
   j.decks.forEach((d,i)=>{if(!d.songId)return;const off=i?j.bIn:0;const L=emptyLanes();for(const k of KEYS)L[k]=(d.lanes[k]||[]).map(p=>[p[0]-off,p[1]]);
-    o.songs.push({uid:uid(),songId:d.songId,name:d.name,bpm:d.bpm,offset:d.offset,inBar:d.inBar||0,entry:i?j.bIn:0,tlen:j.len||16,lanes:L,loops:(d.loops||[]).map(l=>({at:l.at-off,pat:l.pat})),mute:false,solo:false,vers:[],vcur:-1})});
+    o.songs.push({uid:uid(),songId:d.songId,name:d.name,bpm:d.bpm,offset:d.offset,inBar:d.inBar||0,entry:i?j.bIn:0,tlen:j.len||16,lanes:L,loops:(d.loops||[]).map(l=>({at:l.at-off,pat:l.pat,after:l.after})),mute:false,solo:false,vers:[],vcur:-1})});
   return fixSongs(o);
 }
 try{const j=migrate(JSON.parse(localStorage.getItem('mixlab1')||'null'));if(j)S=Object.assign(S,j)}catch(e){}
@@ -75,7 +75,8 @@ function segs(k,st){
   st=st??start(k);const out=[];let t=0,sb=s.inBar;
   const loops=s.loops.filter(l=>l.at>=0).sort((x,y)=>x.at-y.at);
   for(const l of loops){if(l.at<t)continue;if(l.at>t){out.push({t0:st+t,t1:st+l.at,sb});sb+=l.at-t;t=l.at}
-    let last=0;for(const len of parsePat(l.pat)){out.push({t0:st+t,t1:st+t+len,sb,loop:len});t+=len;last=len}sb+=last}
+    // after the loop the song either carries on from the end of the last pass, or jumps ahead to where it would be without the loop
+    let last=0,tot=0;for(const len of parsePat(l.pat)){out.push({t0:st+t,t1:st+t+len,sb,loop:len});t+=len;last=len;tot+=len}sb+=l.after==='jump'?tot:last}
   const rest=songBars(k)-sb;if(rest>0)out.push({t0:st+t,t1:st+t+rest,sb});
   if(s.end!=null&&s.end>0){const lim=st+s.end,o2=[];for(const g of out){if(g.t0>=lim)break;o2.push(g.t1>lim?Object.assign({},g,{t1:lim}):g)}return o2}
   return out;
@@ -740,7 +741,7 @@ function splitAt(k,p){if(S.kind==='lab'&&S.songs.length>=3){toast('A lab transit
   if(sb==null||rel<2||songEnd(k)-p<2)return toast('Move the playhead inside the selected song first, at least 2 bars from its ends.');
   snap();const n=JSON.parse(JSON.stringify(s));n.uid=uid();n.inBar=sb;n.entry=rel;n.tlen=0;n.split=true;n.vers=[];n.vcur=-1;n.tr={vol:'none',eq:'none',filt:'none',fx:'none',loop:'none'};
   for(const q of KEYS){const pts=s.lanes[q];if(!pts.length){n.lanes[q]=[];continue}const v=lv(pts,LN[q].d,rel);n.lanes[q]=[[0,v],...pts.filter(x=>x[0]>rel).map(x=>[x[0]-rel,x[1]])];s.lanes[q]=pts.filter(x=>x[0]<=rel)}
-  n.loops=s.loops.filter(l=>l.at>=rel).map(l=>({at:l.at-rel,pat:l.pat}));s.loops=s.loops.filter(l=>l.at<rel);
+  n.loops=s.loops.filter(l=>l.at>=rel).map(l=>({at:l.at-rel,pat:l.pat,after:l.after}));s.loops=s.loops.filter(l=>l.at<rel);
   n.end=s.end!=null?s.end-rel:null;s.end=rel;
   // the new part goes after every song that already started before it; nobody moves in the mix
   S.songs.forEach((x,j)=>{if(j>0&&x.tlen>0&&!x.outU)x.outU=S.songs[outOf(j)].uid});
@@ -1210,7 +1211,7 @@ function msLive(){if(live)S.songs.forEach((s,k)=>{const N=live.g.chains.get(s.ui
 function trData(k){
   const X=start(k),L=S.songs[k].tlen,o=outOf(k),so=start(o),A=S.songs[o],B=S.songs[k],inW=(abs)=>abs>=X-1e-6&&abs<=X+L+1e-6;
   const pick=(s,st)=>Object.fromEntries(KEYS.map(q=>[q,s.lanes[q].filter(p=>inW(p[0]+st)).map(p=>[p[0]+st-X,...p.slice(1)])]));
-  return{tr:Object.assign({},B.tr),inBar:B.inBar,lmode:B.lmode||null,entry:B.entry,tlen:L,out:pick(A,so),inn:pick(B,X),lo:A.loops.filter(l=>inW(l.at+so)).map(l=>({at:l.at+so-X,pat:l.pat})),li:B.loops.filter(l=>inW(l.at+X)).map(l=>({at:l.at+X-X,pat:l.pat}))};
+  return{tr:Object.assign({},B.tr),inBar:B.inBar,lmode:B.lmode||null,entry:B.entry,tlen:L,out:pick(A,so),inn:pick(B,X),lo:A.loops.filter(l=>inW(l.at+so)).map(l=>({at:l.at+so-X,pat:l.pat,after:l.after})),li:B.loops.filter(l=>inW(l.at+X)).map(l=>({at:l.at+X-X,pat:l.pat,after:l.after}))};
 }
 function trApply(k,d){
   const o=outOf(k),A=S.songs[o],B=S.songs[k];
@@ -1219,7 +1220,7 @@ function trApply(k,d){
   A.loops=A.loops.filter(l=>!inW0(l.at+so));B.loops=B.loops.filter(l=>!inW0(l.at+X0));
   B.entry=d.entry;B.tlen=d.tlen;if(d.tr)B.tr=Object.assign({},d.tr);if(d.inBar!=null)B.inBar=d.inBar;B.lmode=d.lmode||null;const X=start(k),so2=start(o);
   for(const q of KEYS){A.lanes[q].push(...d.out[q].map(p=>[p[0]+X-so2,...p.slice(1)]));A.lanes[q].sort((a,b)=>a[0]-b[0]);B.lanes[q].push(...d.inn[q].map(p=>p.slice()));B.lanes[q].sort((a,b)=>a[0]-b[0])}
-  A.loops.push(...d.lo.map(l=>({at:l.at+X-so2,pat:l.pat})));B.loops.push(...d.li.map(l=>({at:l.at,pat:l.pat})));
+  A.loops.push(...d.lo.map(l=>({at:l.at+X-so2,pat:l.pat,after:l.after})));B.loops.push(...d.li.map(l=>({at:l.at,pat:l.pat,after:l.after})));
 }
 function versUI(){const k=curIn();if(k==null)return;const B=S.songs[k];
   $('#vers').innerHTML=B.vers.map((v,i)=>`<button class="sm ${B.vcur===i?'on':''}" data-v="${i}">${esc(v.name)}</button>`).join('')||'<span class="hint" style="margin:0">none saved yet</span>';
@@ -1501,7 +1502,7 @@ function loopAt(k,t){const s=S.songs[k],o=start(k);let best=null;(s.loops||[]).f
 function loopEdit(f){const l=curLoop();if(!l)return;snap();f(l,S.songs[LSI.k]);l.at=Math.max(0,+(+l.at).toFixed(4));markCustom('loops');changed()}
 function loopSum(){const el=$('#loopSum');if(!el)return;const l=curLoop();if(!l)return;const k=LSI.k,a=l.at+start(k),tot=loopTot(l),bk=curIn(),B=S.songs[bk],be=start(bk)+(B.tlen||0);
   const prev=(S.songs[k].loops||[]).filter((x,i)=>i!==LSI.i&&x.at<l.at&&x.at+loopTot(x)>l.at+1e-6).length;
-  el.innerHTML=`Loops from bar <b>${+a.toFixed(2)}</b> to <b>${+(a+tot).toFixed(2)}</b> of the mix (${+tot.toFixed(3)} bars). The transition ends at bar ${+be.toFixed(2)}${Math.abs(a+tot-be)<1e-3?', so it ends with the transition':a+tot>be?', so it runs '+(+(a+tot-be).toFixed(2))+' bars past it':', '+(+(be-a-tot).toFixed(2))+' bars before it'}. Then the song carries on.${prev?' <span class="warn">It starts inside another loop of this song, so it is skipped. Move it.</span>':''}`;
+  el.innerHTML=`Loops from bar <b>${+a.toFixed(2)}</b> to <b>${+(a+tot).toFixed(2)}</b> of the mix (${+tot.toFixed(3)} bars). The transition ends at bar ${+be.toFixed(2)}${Math.abs(a+tot-be)<1e-3?', so it ends with the transition':a+tot>be?', so it runs '+(+(a+tot-be).toFixed(2))+' bars past it':', '+(+(be-a-tot).toFixed(2))+' bars before it'}. ${l.after==='jump'?'Then the song jumps ahead to where it would be without the loop.':'Then the song carries on from the end of the loop.'}${prev?' <span class="warn">It starts inside another loop of this song, so it is skipped. Move it.</span>':''}`;
   const ps=$('#lePat');if(ps&&document.activeElement!==ps)ps.value=l.pat;const sb=$('#leAt');if(sb)sb.textContent=+a.toFixed(2)}
 function renderLoopEd(){const el=$('#loopEd');if(!el||el.hidden&&!(S.fine&&S.lane==='loops'))return;
   const L=loopsHere(),l=curLoop(),ix=selIdx(),nm=kk=>esc(S.songs[kk].name.length>22?S.songs[kk].name.slice(0,21)+'…':S.songs[kk].name);
@@ -1513,6 +1514,7 @@ function renderLoopEd(){const el=$('#loopEd');if(!el||el.hidden&&!(S.fine&&S.lan
     <div class="lrow"><label>Steps down to</label>${LSIZES.filter(z=>z<=b.size).map(z=>`<button class="sm ${b.to===z?'on':''}" data-lstep="${z}">${z===b.size?'no steps':fb(z)}</button>`).join('')}</div>
     <div class="lrow"><label>Each size plays</label>${[1,2,3,4,8].map(n=>`<button class="sm ${b.reps===n?'on':''}" data-lrep="${n}">×${n}</button>`).join('')}</div>
     <div class="lrow"><label>Lengths (bars)</label><input type="text" id="lePat" value="${esc(l.pat)}" aria-label="Loop pass lengths in bars"><span class="hint" style="margin:0">each number = one pass, e.g. 4 4 2 1 0.5</span></div>
+    <div class="lrow"><label>After the loop</label><button class="sm ${l.after!=='jump'?'on':''}" data-laft="carry">Carry on from the loop</button><button class="sm ${l.after==='jump'?'on':''}" data-laft="jump">Jump ahead (as if it never looped)</button></div>
     <div class="lrow"><button class="sm" data-lfit="1">Fit to transition end</button><button class="sm" data-ldel="1">Delete loop</button></div>
     <div class="lsum" id="loopSum"></div>`}
   h+=`<p class="hint" style="margin:6px 0 0">Tap a green loop on the waveform to pick it and drag it to move it (snaps to the Snap setting, Alt = free). Tap anywhere else to move the playhead.</p>`;
@@ -1527,6 +1529,7 @@ $('#loopEd').addEventListener('click',e=>{const b=e.target.closest('button');if(
   if(d.lsel){const[k,i]=d.lsel.split(':').map(Number);LSI={k,i};renderLoopEd();dirty=true;draw();return}
   if(d.lnew){const bk=curIn(),k=outOf(bk)??bk,B=S.songs[bk],bs=start(bk),be=bs+(B.tlen||8);let at=S.play>=bs&&S.play<be?sn(S.play):bs;let rel=at-start(k);if(rel<0)rel=0;
     snap();const l={at:+rel.toFixed(4),pat:'4 4 2 2 1 1'};S.songs[k].loops.push(l);LSI={k,i:S.songs[k].loops.length-1};markCustom('loops');changed();return}
+  if(d.laft)return loopEdit(l=>{if(d.laft==='jump')l.after='jump';else delete l.after});
   if(d.lmv)return loopEdit(l=>{l.at+=+d.lmv});
   if(d.lto)return loopEdit((l,s)=>{const t=d.lto==='play'?sn(S.play):start(curIn());l.at=t-start(LSI.k)});
   if(d.lsz)return loopEdit(l=>{const g=loopParams(l),z=+d.lsz;l.pat=patStr(loopBuild({size:z,to:Math.min(g.to,z),reps:g.reps}))});
@@ -1635,7 +1638,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=56;
+const EXPORT_GAIN=0.56,APP_VER=57;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
