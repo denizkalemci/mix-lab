@@ -100,7 +100,9 @@ function schedLane(param,p,d,map,off,from,to,t0){
   param.cancelScheduledValues(0);param.setValueAtTime(map(lv(p,d,from-off)),t0);
   let prev=from;
   for(let k=0;k<p.length;k++){
-    const x=p[k][0]+off,y=p[k][1];if(x<=from)continue;if(x>to)break;
+    // a ramp that ends after `to` is still scheduled up to its end point; stopping before it held the old value for the rest
+    // of the window, so in 32-bar export chunks a slow filter/volume ramp froze and then jumped at the next chunk
+    const x=p[k][0]+off,y=p[k][1];if(x<=from)continue;if(prev>to)break;
     if(k>0&&p[k-1][0]+off===x&&x>from){param.setValueAtTime(map(y),at(x));prev=x;continue}
     const n=Math.max(1,Math.min(256,Math.ceil((x-prev)*16)));
     for(let j=1;j<=n;j++){const b=prev+(x-prev)*j/n;param.linearRampToValueAtTime(map(j===n?y:lv(p,d,b-off)),at(b))}
@@ -160,7 +162,7 @@ function chain(g,k,from,to,t0){
 }
 // fades (song start/end), sidechain pump on the incoming song and trance gate on the outgoing song inside a transition box
 function schedExtras(g,N,k,from,to,t0){const s=S.songs[k],k2=spb(),at=b=>t0+(b-from)*k2,sg=segs(k);if(!sg.length)return;const st=sg[0].t0,en=sg[sg.length-1].t1;
-  const ramp=(prm,pts)=>{prm.cancelScheduledValues(0);const v0=lv(pts,1,from);prm.setValueAtTime(v0,t0);for(const[x,y]of pts){if(x<=from)continue;if(x>to)break;prm.linearRampToValueAtTime(y,at(x))}};
+  const ramp=(prm,pts)=>{prm.cancelScheduledValues(0);const v0=lv(pts,1,from);prm.setValueAtTime(v0,t0);let pv=from;for(const[x,y]of pts){if(x<=from)continue;if(pv>to)break;prm.linearRampToValueAtTime(y,at(x));pv=x}};
   const fp=[];if(s.fin>0)fp.push([st,0],[st+s.fin,1]);if(s.fout>0)fp.push([en-s.fout,1],[en,0]);if(fp.length)ramp(N.fade.gain,fp.sort((a,b)=>a[0]-b[0]));
   const beat=0.25,win=(kk)=>{const B=S.songs[kk];return B&&B.tlen>0?[start(kk),start(kk)+B.tlen]:null};
   const pulses=(prm,w,depth,shape)=>{if(!w)return;const a=Math.max(w[0],from),b=Math.min(w[1],to);if(b<=a)return;prm.setValueAtTime(1,at(a));
@@ -1633,7 +1635,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=55;
+const EXPORT_GAIN=0.56,APP_VER=56;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
