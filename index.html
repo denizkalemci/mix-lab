@@ -67,7 +67,7 @@ section.folded>:not(h2){display:none!important}.fold{margin-left:10px;vertical-a
 .chip{justify-self:start;margin-left:28px;font-size:13px;min-height:38px;border-style:dashed;background:#121620}
 .chip .ok{color:#7ff0b8}.chip .warn{color:#ffb38a}
 .key{display:inline-block;font:600 12px Inter;padding:0 6px;border-radius:6px;background:#26304a;color:var(--ink)}
-.key.ok{background:#164d33;color:#7ff0b8}.cleanbox{background:#161d2e;border:1px solid #2a3552;border-radius:10px;padding:8px 10px;margin:6px 0}.cleanbox input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:none;margin:0;accent-color:var(--acc,#2fe39a)}.clrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;border-bottom:1px solid #222b40;font-size:13px}.clrow .old{color:#8a93a8;text-decoration:line-through;min-width:0;overflow-wrap:anywhere;flex:1 1 200px}.clrow .arr{color:#8a93a8}.clrow .clnew{flex:1 1 200px;min-width:0;font-size:13px;padding:3px 6px}.key.mid{background:#1d3c5c;color:#9fd0ff}.key.bad{background:#4a2a22;color:#ffb38a}.krel{font:600 11px Inter;padding:0 5px;border-radius:5px;background:#26304a}.krel.ok{color:#7ff0b8}.krel.mid{color:#9fd0ff}.krel.bad{color:#ffb38a}.kalt{font-size:11px;margin:0}
+.key.ok{background:#164d33;color:#7ff0b8}.loopEd{margin:8px 0;padding:8px 10px;border:1px solid #1f5c43;border-radius:10px;background:#11201b}.loopEd .lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:5px 0}.loopEd .lrow>label{min-width:110px;font-size:13px;color:#9aa4b8}.loopEd .chip.on,.loopEd .sm.on{background:#2fe08a;color:#06140d}.loopEd input[type=text]{width:220px;max-width:100%}.loopEd .lsum{font-size:13px;color:#cfe9dc}.loopEd .warn{color:#ffb38a}@media (max-width:600px){.loopEd .lrow>label{flex-basis:100%;min-width:0}}.cleanbox{background:#161d2e;border:1px solid #2a3552;border-radius:10px;padding:8px 10px;margin:6px 0}.cleanbox input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:none;margin:0;accent-color:var(--acc,#2fe39a)}.clrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;border-bottom:1px solid #222b40;font-size:13px}.clrow .old{color:#8a93a8;text-decoration:line-through;min-width:0;overflow-wrap:anywhere;flex:1 1 200px}.clrow .arr{color:#8a93a8}.clrow .clnew{flex:1 1 200px;min-width:0;font-size:13px;padding:3px 6px}.key.mid{background:#1d3c5c;color:#9fd0ff}.key.bad{background:#4a2a22;color:#ffb38a}.krel{font:600 11px Inter;padding:0 5px;border-radius:5px;background:#26304a}.krel.ok{color:#7ff0b8}.krel.mid{color:#9fd0ff}.krel.bad{color:#ffb38a}.kalt{font-size:11px;margin:0}
 .rowc{display:grid;gap:4px;background:#0f1219;border-radius:10px;padding:8px 10px;border-left:4px solid var(--sc)}
 .rowc .tools{gap:6px}
 .rowc input{width:84px;min-height:38px}
@@ -184,9 +184,10 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
       <button class="sm" id="toTr">⇤ Start</button><button class="sm" id="zo" aria-label="Zoom out">−</button><button class="sm" id="zi" aria-label="Zoom in">+</button>
       <label class="hint" style="margin:0" for="snap">Snap</label>
       <select id="snap" style="width:auto"><option value="1">1 bar</option><option value="0.25" selected>1 beat</option><option value="0.125">½ beat</option><option value="0.0625">¼ beat</option></select>
-      <button class="sm" id="step">Hard cut: off</button><button class="sm" id="delpt" disabled>Delete point</button><select id="curve" disabled aria-label="Shape of the line into the selected point" style="width:auto"><option value="">Line: straight</option><option value="s">Line: smooth (S-curve)</option><option value="in">Line: slow start</option><option value="out">Line: fast start</option></select><button class="sm" id="clrl">Clear in this transition</button><button class="sm" id="cpPts">Copy points</button><button class="sm" id="psPts" disabled>Paste points</button>
-    </div>
-    <p class="hint">Tap to add a point and drag to move it. Hard cuts have a square handle that slides the cut. Double-tap a point to delete it. Hold Alt to place freely. Editing points sets this row to Custom.</p>
+      <span id="ptOnly" style="display:contents"><button class="sm" id="step">Hard cut: off</button><button class="sm" id="delpt" disabled>Delete point</button><select id="curve" disabled aria-label="Shape of the line into the selected point" style="width:auto"><option value="">Line: straight</option><option value="s">Line: smooth (S-curve)</option><option value="in">Line: slow start</option><option value="out">Line: fast start</option></select><button class="sm" id="clrl">Clear in this transition</button><button class="sm" id="cpPts">Copy points</button><button class="sm" id="psPts" disabled>Paste points</button>
+    </span></div>
+    <div id="loopEd" class="loopEd" hidden></div>
+    <p class="hint" id="ptHint">Tap to add a point and drag to move it. Hard cuts have a square handle that slides the cut. Double-tap a point to delete it. Hold Alt to place freely. Editing points sets this row to Custom.</p>
   </div>
   <button class="sm" id="dropBtn" data-auto="1" style="width:100%;margin-top:10px">⇵ Line up drops (double drop)</button>
   <div id="dropPick" class="note" data-auto="1" hidden><div class="row" style="margin:0 0 6px"><label id="dpAn" style="min-width:0;flex:1"></label><select id="dpA" style="width:auto"></select></div><div class="row" style="margin:0"><label id="dpBn" style="min-width:0;flex:1"></label><select id="dpB" style="width:auto"></select></div></div>
@@ -275,7 +276,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=54"></script>
+<script src="js/app.js?v=55"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>

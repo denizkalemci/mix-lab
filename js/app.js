@@ -916,10 +916,10 @@ function renderTr(){
   {const w=trWin(),ex=S.extra||[];const cand=w?S.songs.map((s2,j)=>j).filter(j=>j<ix[1]&&!ix.includes(j)&&songEnd(j)>w[0]+0.5):[];
    $('#keepRow').innerHTML=cand.length||ex.length?'<span class="hint" style="margin:0">Still playing</span>'+cand.concat(extraIdx().filter(j=>!cand.includes(j))).map(j=>{const on=ex.includes(S.songs[j].uid);return`<button class="sm ${on?'on':''}" data-keep="${S.songs[j].uid}">${on?'− Hide':'+ Show'} ${j+1}. ${esc(S.songs[j].name.slice(0,22))}</button>`}).join(''):'';$('#keepRow').hidden=!(cand.length||ex.length)}
   $('#trRows').innerHTML=ROWS.map(R=>{const v=B.tr[R.id],open=S.openRow===R.id,lab=v==='custom'?'Custom':(R.opts.find(o=>o[0]===v)||['','None'])[1];
-    return `<div class="trow ${open?'open':''}"><button class="trh" data-row="${R.id}" aria-expanded="${open}"><i style="background:${R.c}"></i><span class="n">${R.n}</span><span class="v">${lab}</span><span class="c" aria-hidden="true">${open?'⌃':'⌄'}</span></button>${open?`<div class="trb"><div class="chips">${R.opts.map(o=>`<button class="sm ${v===o[0]?'on':''}" data-opt="${R.id}:${o[0]}">${o[1]}</button>`).join('')}</div><p class="hint">${R.note}</p><button class="sm" data-fine="${R.id}">✎ Fine-tune points</button></div>`:''}</div>`}).join('');
+    return `<div class="trow ${open?'open':''}"><button class="trh" data-row="${R.id}" aria-expanded="${open}"><i style="background:${R.c}"></i><span class="n">${R.n}</span><span class="v">${lab}</span><span class="c" aria-hidden="true">${open?'⌃':'⌄'}</span></button>${open?`<div class="trb"><div class="chips">${R.opts.map(o=>`<button class="sm ${v===o[0]?'on':''}" data-opt="${R.id}:${o[0]}">${o[1]}</button>`).join('')}</div><p class="hint">${R.note}</p><button class="sm" data-fine="${R.id}">${R.id==='loop'?'✎ Edit loops (start, length, sizes)':'✎ Fine-tune points'}</button></div>`:''}</div>`}).join('');
   $('#kl2').classList.toggle('on',S.keyLock);$('#kl2').setAttribute('aria-checked',S.keyLock);$('#follow').classList.toggle('on',!!S.follow);$('#vround').classList.toggle('on',!!S.vround);$('#vround').setAttribute('aria-checked',!!S.vround);$('#phrase').classList.toggle('on',!!S.phrase);$('#phrase').setAttribute('aria-checked',!!S.phrase);$('#follow').setAttribute('aria-checked',!!S.follow);
-  $('#fineBox').hidden=!S.fine;$('#simpleBox').hidden=!!S.fine;$('#loopsec').hidden=!S.fine||S.lane!=='loops';
-  if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();showSel()}
+  $('#fineBox').hidden=!S.fine;$('#simpleBox').hidden=!!S.fine;$('#loopsec').hidden=true;$('#ptOnly').hidden=$('#ptHint').hidden=S.fine&&S.lane==='loops';$('#ptOnly').style.display=S.fine&&S.lane==='loops'?'none':'contents';$('#loopEd').hidden=!(S.fine&&S.lane==='loops');
+  if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();renderLoopEd();showSel()}
   $('#ldeck').innerHTML=ix.map(kk=>`<option value="${kk}">${esc(S.songs[kk].name)}</option>`).join('');
   $('#trPrev').disabled=ix[1]<=1;$('#trNext').disabled=last>=S.songs.length-1;
   dropPickUI(k);rowsPanel();versUI();loopUI();szUI();triUI();rateUI();abUI();sizeCv();dirty=true;draw();
@@ -1144,7 +1144,7 @@ $('#presets').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;cons
 $('#trRows').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=curIn();if(k==null)return;
   if(b.dataset.row){S.openRow=S.openRow===b.dataset.row?null:b.dataset.row;renderTr();return}
   if(b.dataset.opt){const[id,v]=b.dataset.opt.split(':');snap();setRow(k,id,v);changed();return}
-  if(b.dataset.fine){const R=ROW[b.dataset.fine];S.fine=true;S.lane=R.id==='loop'?'loops':R.lanes[0];selPt=null;renderTr();fitView();draw();$('#wrap').scrollIntoView({block:'nearest'})}};
+  if(b.dataset.fine){const R=ROW[b.dataset.fine];S.fine=true;S.lane=R.id==='loop'?'loops':R.lanes[0];if(R.id==='loop'){const L=loopsHere();LSI=L.length?{k:L[0].k,i:L[0].i}:null}selPt=null;renderTr();fitView();draw();$('#wrap').scrollIntoView({block:'nearest'})}};
 $('#fineDone').onclick=()=>{S.fine=false;selPt=null;renderTr();fitView();draw();save()};
 $('#kl2').onclick=()=>{snap();S.keyLock=!S.keyLock;changed()};
 $('#phrase').onclick=()=>{S.phrase=!S.phrase;renderTr();save();toast(S.phrase?'Phrase snap on: songs slide in 8-bar steps that keep their phrases lined up. Your section detection may be off, so turn it off if it fights you.':'Phrase snap off.')};
@@ -1156,7 +1156,7 @@ $('#trPlay').onclick=()=>{if(live){stop();return}const w=trWin();if(!w)return;if
 function setView(v){S.view=v;if(v==='trans'&&S.sel.length<2){toast('Add at least two songs to the mix first.');S.view='arrange'}
   if(S.view!=='trans'&&document.body.classList.contains('bigtr')){document.body.classList.remove('bigtr');const be=$('#bigEd');if(be)be.textContent='⤢ Big editor'}
   $('#vArr').classList.toggle('on',S.view==='arrange');$('#vTr').classList.toggle('on',S.view==='trans');
-  ['#arr','#labsec','#mixset'].forEach(q=>$(q).hidden=S.view!=='arrange');$('#tr').hidden=S.view!=='trans';$('#loopsec').hidden=S.view!=='trans'||!S.fine||S.lane!=='loops';
+  ['#arr','#labsec','#mixset'].forEach(q=>$(q).hidden=S.view!=='arrange');$('#tr').hidden=S.view!=='trans';$('#loopsec').hidden=true;
   loopUI();if(S.view==='trans'){renderTr();resize()}else{drawOv();renderArr()}save()}
 $('#vArr').onclick=()=>{setView('arrange')};
 $('#labTr').onclick=()=>{fixSel();const n=S.songs.length;if(n>=2)openTrans(1,n===3)};
@@ -1259,6 +1259,7 @@ function drawLayer(){
         c.fillStyle=bass>0.5?'#f3ead8':'#7d7566';const hl=Math.min(1,ml*1.3)*A*0.85;c.fillRect(x,mid-hl,1,hl*2);c.globalAlpha=1;
       }
       for(const g of sg)if(g.loop){const x0=xOf(g.t0),x1=xOf(g.t1);if(x1<0||x0>W)continue;c.fillStyle='rgba(47,224,138,0.14)';c.fillRect(x0,y0+8,x1-x0,h-9);c.strokeStyle='#2fe08a';c.lineWidth=1;c.strokeRect(x0+0.5,y0+8.5,x1-x0-1,h-10);if(x1-x0>18){c.fillStyle='#2fe08a';c.font='600 11px Inter';c.fillText(fmtB(g.loop),x0+4,y0+21)}}
+      if(S.fine&&S.lane==='loops'&&LSI&&LSI.k===k){const l=s.loops[LSI.i];if(l){const a0=xOf(st[k]+l.at),a1=xOf(st[k]+l.at+loopTot(l));c.strokeStyle='#eafff4';c.lineWidth=2;c.strokeRect(a0+1,y0+7,Math.max(4,a1-a0-2),h-8);c.lineWidth=1}}
     }
     if(!audible(k)){c.fillStyle='rgba(12,14,19,0.6)';c.fillRect(0,y0,W,h)}
   });
@@ -1389,7 +1390,7 @@ cv.addEventListener('pointerdown',e=>{
   const base={r,k,x0:x,y0:y,t0:t,e:ent,in0:S.songs[k].inBar,va:S.va,vb:S.vb};
   if(S.fine){
     if(B&&B.tlen>0&&S.lane!=='loops'&&!hit(r,x,y)){const X0=xOf(start(bk)),X1=xOf(start(bk)+B.tlen);if(Math.abs(x-X1)<13){snap();drag={edge:'R',k:bk,t0:t,e0:B.entry,l0:B.tlen};return}if(Math.abs(x-X0)<13){snap();drag={edge:'S',k:bk,t0:t,n:0};return}}
-    if(S.lane==='loops'){drag=Object.assign({tap:true,loop:true},base);return}
+    if(S.lane==='loops'){const hl=loopAt(k,t);if(hl!=null){LSI={k,i:hl};drag={loopMove:true,k,i:hl,t0:t,at0:S.songs[k].loops[hl].at,moved:false};renderLoopEd();dirty=true;draw();return}drag=Object.assign({tap:true,loop:true},base);return}
     const h=hit(r,x,y);
     if(h){const now=performance.now();
       if(lastTap.pt===h.pt&&now-lastTap.t<350){snap();h.pts.forEach(p=>delPt(k,p,true));markCustom(S.lane);selPt=null;showSel();changed();lastTap={t:0,pt:null};drag=null;return}
@@ -1407,6 +1408,7 @@ cv.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)||!drag)return;const[x,y]=local(e);ptrs.set(e.pointerId,{x,y});
   if(drag.pinch){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()];const q=drag.d0/(Math.abs(a.x-b.x)||1);const w=Math.max(2,Math.min(600,(drag.vb-drag.va)*q));const f=(drag.cx-drag.va)/(drag.vb-drag.va);S.va=drag.cx-f*w;S.vb=S.va+w;if(!S.fine)return clampSz();dirty=true;draw();return}
   if(drag.head){seekTo(snapT(tOf(x),e),true);return}
+  if(drag.loopMove){const raw=tOf(x)-drag.t0,d=e.altKey?raw:sn(raw);const l=S.songs[drag.k].loops[drag.i];if(!l)return;if(!drag.moved&&Math.abs(d)>1e-6){drag.moved=true;snap()}if(drag.moved){l.at=Math.max(0,+(drag.at0+d).toFixed(4));markCustom('loops');dirty=true;draw();loopSum()}return}
   if(drag.ruler){const dx=x-drag.x0;if((S.fine||S.sz)&&(Math.abs(dx)>6||drag.pan)){drag.pan=true;const w=drag.vb-drag.va;S.va=drag.va-dx/W*w;S.vb=S.va+w;if(!S.fine)return clampSz();dirty=true;draw()}return}
   const q=e.shiftKey?0.25:1;
   if(drag.edge){const d=Math.round((tOf(x)-drag.t0)/q)*q,B=S.songs[drag.k];
@@ -1434,6 +1436,7 @@ const up=e=>{
   if(drag.pinch){if(ptrs.size===0)drag=null;return}
   const dr=drag;drag=null;if(guide!=null){guide=null;dirty=true;draw()}
   if(dr.h){if(dr.moved){markCustom(S.lane);changed()}else hist.pop();return}
+  if(dr.loopMove){if(dr.moved)changed();return}
   if(dr.edge){if(dr.moved){fitView();changed()}else hist.pop();return}
   if(dr.ruler){if(!dr.pan){const[x]=local(e);seekTo(snapT(tOf(x),e))}return}
   if(dr.secTap){const[x]=local(e);if(Math.abs(x-dr.x0)<8){const b=songBarAt(segs(dr.k),tOf(x));if(b!=null){cycleSec(dr.k,b);dirty=true;draw()}}return}
@@ -1441,7 +1444,7 @@ const up=e=>{
   const[x,y]=local(e),t=tOf(x);
   if(dr.box){seekTo(snapT(t,e));return}
   if(dr.tap){
-    if(dr.loop){$('#ldeck').value=dr.k;$('#lat').value=sn(t);return}
+    if(dr.loop){seekTo(snapT(t,e));return}
     if(dr.simple){const ix=selIdx();const other=ix.findIndex((kk,i)=>i>0&&i-1!==(S.pair||0)&&t>=start(kk)&&t<=start(kk)+S.songs[kk].tlen);
       if(other>0){S.pair=other-1;renderTr();return}seekTo(snapT(t,e));return}
     snap();addPt(dr.k,dr.r,snapT(t,e)-start(dr.k),vsnap(vOf(dr.r,y),e.altKey))}
@@ -1482,6 +1485,57 @@ $('#ladd').onclick=()=>{
   const rel=at-start(k);if(rel<0)return toast('That song is not playing yet at bar '+at+'.');
   snap();S.songs[k].loops.push({at:rel,pat:parsePat(pat).join(' ')});markCustom('loops');changed();
 };
+// ---------- loop editor (Fine-tune > Loops): pick a loop, move its start, build its size steps, fit it to the box ----------
+let LSI=null; // selected loop {k: song index, i: index in its loops}
+const LSIZES=[8,4,2,1,0.5,0.25,0.125];
+const loopTot=l=>parsePat(l.pat).reduce((a,b)=>a+b,0);
+const patStr=a=>a.map(x=>+(+x).toFixed(4)).join(' ');
+function loopBuild(b){const out=[];for(let z=b.size;z>=b.to-1e-9;z/=2)for(let r=0;r<b.reps;r++)out.push(z);return out}
+function loopGuess(l){const p=parsePat(l.pat);if(!p.length)return null;const size=p[0];let reps=1;while(reps<p.length&&p[reps]===size)reps++;const b={size,to:p[p.length-1],reps};return patStr(loopBuild(b))===patStr(p)?b:null}
+function loopParams(l){const g=loopGuess(l);if(g)return g;const p=parsePat(l.pat);if(!p.length)return{size:4,to:1,reps:1};let reps=1;while(reps<p.length&&p[reps]===p[0])reps++;return{size:p[0],to:Math.min(p[0],p[p.length-1]),reps}}
+function loopsHere(){const out=[];selIdx().forEach(k=>(S.songs[k].loops||[]).forEach((l,i)=>out.push({k,i,l})));return out.sort((a,b)=>(a.l.at+start(a.k))-(b.l.at+start(b.k)))}
+function curLoop(){if(!LSI)return null;const s=S.songs[LSI.k],l=s&&s.loops[LSI.i];if(!l||!selIdx().includes(LSI.k)){LSI=null;return null}return l}
+function loopAt(k,t){const s=S.songs[k],o=start(k);let best=null;(s.loops||[]).forEach((l,i)=>{if(t>=o+l.at&&t<=o+l.at+loopTot(l))best=i});return best}
+function loopEdit(f){const l=curLoop();if(!l)return;snap();f(l,S.songs[LSI.k]);l.at=Math.max(0,+(+l.at).toFixed(4));markCustom('loops');changed()}
+function loopSum(){const el=$('#loopSum');if(!el)return;const l=curLoop();if(!l)return;const k=LSI.k,a=l.at+start(k),tot=loopTot(l),bk=curIn(),B=S.songs[bk],be=start(bk)+(B.tlen||0);
+  const prev=(S.songs[k].loops||[]).filter((x,i)=>i!==LSI.i&&x.at<l.at&&x.at+loopTot(x)>l.at+1e-6).length;
+  el.innerHTML=`Loops from bar <b>${+a.toFixed(2)}</b> to <b>${+(a+tot).toFixed(2)}</b> of the mix (${+tot.toFixed(3)} bars). The transition ends at bar ${+be.toFixed(2)}${Math.abs(a+tot-be)<1e-3?', so it ends with the transition':a+tot>be?', so it runs '+(+(a+tot-be).toFixed(2))+' bars past it':', '+(+(be-a-tot).toFixed(2))+' bars before it'}. Then the song carries on.${prev?' <span class="warn">It starts inside another loop of this song, so it is skipped. Move it.</span>':''}`;
+  const ps=$('#lePat');if(ps&&document.activeElement!==ps)ps.value=l.pat;const sb=$('#leAt');if(sb)sb.textContent=+a.toFixed(2)}
+function renderLoopEd(){const el=$('#loopEd');if(!el||el.hidden&&!(S.fine&&S.lane==='loops'))return;
+  const L=loopsHere(),l=curLoop(),ix=selIdx(),nm=kk=>esc(S.songs[kk].name.length>22?S.songs[kk].name.slice(0,21)+'…':S.songs[kk].name);
+  let h=`<div class="lrow"><label>Loops here</label>${L.map((x,n)=>`<button class="sm ${LSI&&LSI.k===x.k&&LSI.i===x.i?'on':''}" data-lsel="${x.k}:${x.i}">${n+1} · ${nm(x.k)} · bar ${+(x.l.at+start(x.k)).toFixed(2)}</button>`).join('')||'<span class="hint" style="margin:0">None yet.</span>'}<button class="sm pri" data-lnew="1">+ New loop</button></div>`;
+  if(l){const b=loopGuess(l)||{size:parsePat(l.pat)[0]||4,to:null,reps:null},fb=v=>fmtB(v);
+    h+=`<div class="lrow"><label>Song</label><select data-lsong aria-label="Which song loops" style="width:auto">${ix.map(kk=>`<option value="${kk}" ${kk===LSI.k?'selected':''}>${esc(S.songs[kk].name)}</option>`).join('')}</select></div>
+    <div class="lrow"><label>Starts at bar</label><b id="leAt">${+(l.at+start(LSI.k)).toFixed(2)}</b><button class="sm" data-lmv="-1">−1 bar</button><button class="sm" data-lmv="-0.25">−1 beat</button><button class="sm" data-lmv="0.25">+1 beat</button><button class="sm" data-lmv="1">+1 bar</button><button class="sm" data-lto="play">At playhead</button><button class="sm" data-lto="box">At transition start</button></div>
+    <div class="lrow"><label>Loop size</label>${LSIZES.map(z=>`<button class="sm ${b.size===z?'on':''}" data-lsz="${z}">${fb(z)}</button>`).join('')}</div>
+    <div class="lrow"><label>Steps down to</label>${LSIZES.filter(z=>z<=b.size).map(z=>`<button class="sm ${b.to===z?'on':''}" data-lstep="${z}">${z===b.size?'no steps':fb(z)}</button>`).join('')}</div>
+    <div class="lrow"><label>Each size plays</label>${[1,2,3,4,8].map(n=>`<button class="sm ${b.reps===n?'on':''}" data-lrep="${n}">×${n}</button>`).join('')}</div>
+    <div class="lrow"><label>Lengths (bars)</label><input type="text" id="lePat" value="${esc(l.pat)}" aria-label="Loop pass lengths in bars"><span class="hint" style="margin:0">each number = one pass, e.g. 4 4 2 1 0.5</span></div>
+    <div class="lrow"><button class="sm" data-lfit="1">Fit to transition end</button><button class="sm" data-ldel="1">Delete loop</button></div>
+    <div class="lsum" id="loopSum"></div>`}
+  h+=`<p class="hint" style="margin:6px 0 0">Tap a green loop on the waveform to pick it and drag it to move it (snaps to the Snap setting, Alt = free). Tap anywhere else to move the playhead.</p>`;
+  el.innerHTML=h;loopSum()}
+// fit the selected loop so its last pass ends where the transition ends, keeping its size steps
+function loopFit(l,k){const bk=curIn(),B=S.songs[bk],T=start(bk)+(B.tlen||0)-(l.at+start(k));if(T<=0.0001)return false;
+  let p=parsePat(l.pat);const g=loopGuess(l);if(g)p=loopBuild(g);if(!p.length)p=[4];const tot=a=>a.reduce((x,y)=>x+y,0);
+  while(p.length>1&&tot(p)>T+1e-6)p.shift();if(tot(p)>T+1e-6)p=[T];
+  while(tot(p)+p[0]<=T+1e-6)p.unshift(p[0]);let gap=T-tot(p);for(const z of [...new Set(p)].sort((a,b)=>b-a))while(gap>=z-1e-6){p.splice(p.lastIndexOf(z)+1,0,z);gap-=z}
+  if(gap>1e-6)p.push(+gap.toFixed(4));l.pat=patStr(p);return true}
+$('#loopEd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.lsel){const[k,i]=d.lsel.split(':').map(Number);LSI={k,i};renderLoopEd();dirty=true;draw();return}
+  if(d.lnew){const bk=curIn(),k=outOf(bk)??bk,B=S.songs[bk],bs=start(bk),be=bs+(B.tlen||8);let at=S.play>=bs&&S.play<be?sn(S.play):bs;let rel=at-start(k);if(rel<0)rel=0;
+    snap();const l={at:+rel.toFixed(4),pat:'4 4 2 2 1 1'};S.songs[k].loops.push(l);LSI={k,i:S.songs[k].loops.length-1};markCustom('loops');changed();return}
+  if(d.lmv)return loopEdit(l=>{l.at+=+d.lmv});
+  if(d.lto)return loopEdit((l,s)=>{const t=d.lto==='play'?sn(S.play):start(curIn());l.at=t-start(LSI.k)});
+  if(d.lsz)return loopEdit(l=>{const g=loopParams(l),z=+d.lsz;l.pat=patStr(loopBuild({size:z,to:Math.min(g.to,z),reps:g.reps}))});
+  if(d.lstep)return loopEdit(l=>{const g=loopParams(l);l.pat=patStr(loopBuild({size:g.size,to:+d.lstep,reps:g.reps}))});
+  if(d.lrep)return loopEdit(l=>{const g=loopParams(l);l.pat=patStr(loopBuild({size:g.size,to:g.to,reps:+d.lrep}))});
+  if(d.lfit){const l=curLoop();if(!l)return;const c=JSON.parse(JSON.stringify(l));if(!loopFit(c,LSI.k))return toast('This loop starts after the transition ends. Move it earlier first.');return loopEdit(l=>{l.pat=c.pat})}
+  if(d.ldel){const l=curLoop();if(!l)return;snap();S.songs[LSI.k].loops.splice(LSI.i,1);LSI=null;const L=loopsHere();if(L.length)LSI={k:L[0].k,i:L[0].i};markCustom('loops');changed();return}});
+$('#loopEd').addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.lsong!=null){const nk=+t.value;if(!LSI||nk===LSI.k)return;const l=curLoop();if(!l)return;snap();const abs=l.at+start(LSI.k);S.songs[LSI.k].loops.splice(LSI.i,1);l.at=Math.max(0,+(abs-start(nk)).toFixed(4));S.songs[nk].loops.push(l);LSI={k:nk,i:S.songs[nk].loops.length-1};markCustom('loops');changed();return}
+  if(t.id==='lePat'){const p=parsePat(t.value);if(!p.length)return toast('Type loop lengths like: 4 4 2 2 1 1');loopEdit(l=>{l.pat=patStr(p)})}});
+$('#loopEd').addEventListener('keydown',e=>{if(e.target.id==='lePat'){e.stopPropagation();if(e.key==='Enter')e.target.blur()}});
 function loopList(){
   const rows=[];selIdx().forEach(k=>S.songs[k].loops.forEach((l,i)=>{const tot=parsePat(l.pat).reduce((a,b)=>a+b,0);rows.push(`<div class="item"><div class="t"><div><b style="color:${COLS[k%3]}">${esc(S.songs[k].name)}</b></div><div class="m">bar ${+(l.at+start(k)).toFixed(2)} · ${parsePat(l.pat).map(fmtB).join(' → ')} (${tot} bars)</div></div><button class="sm" data-k="${k}" data-i="${i}">Remove</button></div>`)}));
   $('#llist').innerHTML=rows.join('')||'<p class="hint">No loops yet.</p>';
@@ -1579,7 +1633,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=54;
+const EXPORT_GAIN=0.56,APP_VER=55;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1796,7 +1850,7 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
-window.__mix={S:()=>S,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
+window.__mix={S:()=>S,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
 $('#cleanAll').onclick=()=>cleanOpen([...LIB.values()].filter(r=>!r.demo).map(r=>r.id));
 $('#cleanBox').addEventListener('change',e=>{const t=e.target;if(t.dataset.cli!=null){CLEAN.rows[+t.dataset.cli][3]=t.checked;cleanUI()}if(t.dataset.clauto!=null){localStorage.setItem('mixlab_autoclean',t.checked?'1':'0');toast(t.checked?'New songs get clean names when you add them.':'New songs keep their file names.')}});
