@@ -1657,7 +1657,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=59;
+const EXPORT_GAIN=0.56,APP_VER=60;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
