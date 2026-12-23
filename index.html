@@ -229,9 +229,10 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 <section id="libsec">
   <h2>Your songs</h2>
   <div class="row"><label class="btn pri" for="fadd">Add song files</label><input type="file" id="fadd" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.aiff,.aif,.ogg"><input type="search" id="lq" placeholder="Search songs" aria-label="Search songs"></div>
-  <div class="tools libf"><label class="hint" style="margin:0">BPM</label><input type="number" id="lbMin" placeholder="min" style="width:70px" aria-label="Lowest BPM"><input type="number" id="lbMax" placeholder="max" style="width:70px" aria-label="Highest BPM"><select id="lKey" aria-label="Key filter" style="width:auto"></select><select id="lTag" aria-label="Tag filter" style="width:auto" hidden></select><select id="lSort" aria-label="Sort songs" style="width:auto"><option value="name">Sort: name</option><option value="new">Sort: newest</option><option value="bpm">Sort: BPM</option><option value="key">Sort: key</option></select><span class="hint always" id="lCount" style="margin:0"></span><button class="sm always" id="libFilt" aria-expanded="false">Filters</button><button class="sm more always" id="libMore" aria-expanded="false">⋯ More</button><button class="sm lmore" id="cleanAll" title="Remove (Official Video), (Free Download), label tags and file junk from song names. Artist, title, feat. and remix names stay.">✨ Clean names</button><button class="sm lmore" id="keyRep" title="Copies detected and hand-set keys so Claude can tune key detection">Key report</button></div>
+  <div class="tools libf"><label class="hint" style="margin:0">BPM</label><input type="number" id="lbMin" placeholder="min" style="width:70px" aria-label="Lowest BPM"><input type="number" id="lbMax" placeholder="max" style="width:70px" aria-label="Highest BPM"><select id="lKey" aria-label="Key filter" style="width:auto"></select><select id="lTag" aria-label="Tag filter" style="width:auto" hidden></select><select id="lSort" aria-label="Sort songs" style="width:auto"><option value="name">Sort: name</option><option value="new">Sort: newest</option><option value="bpm">Sort: BPM</option><option value="key">Sort: key</option></select><span class="hint always" id="lCount" style="margin:0"></span><button class="sm always" id="libFilt" aria-expanded="false">Filters</button><button class="sm more always" id="libMore" aria-expanded="false">⋯ More</button><button class="sm lmore" id="cleanAll" title="Remove (Official Video), (Free Download), label tags and file junk from song names. Artist, title, feat. and remix names stay.">✨ Clean names</button><button class="sm lmore" id="keyRep" title="Copies detected and hand-set keys so Claude can tune key detection">Key report</button><button class="sm lmore" id="songList" title="Copy or save a text list of all your songs with their keys">📋 Song list</button></div>
   <p class="hint" id="libinfo">Songs are kept on this device and analysed once for BPM, beat grid, Camelot key and loudness. Green keys mix well with the last song in your mix.</p>
   <div class="cleanbox" id="dupBox" hidden></div>
+  <div class="cleanbox" id="listBox" hidden></div>
   <div class="cleanbox" id="cleanBox" hidden></div>
   <div class="tools libselbar" id="libSelBar" hidden></div>
   <div class="cattabs" id="catTabs" role="tablist" aria-label="Song categories"></div>
@@ -281,7 +282,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;color:var(--mut
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
-<script src="js/app.js?v=65"></script>
+<script src="js/app.js?v=66"></script>
 <script src="js/mp4-muxer.js?v=1" defer></script>
 <script src="js/video.js?v=3" defer></script>
 <script src="js/devnotes.js?v=3"></script>

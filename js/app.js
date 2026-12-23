@@ -1721,7 +1721,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=65;
+const EXPORT_GAIN=0.56,APP_VER=66;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1981,6 +1981,18 @@ document.addEventListener('keydown',e=>{
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
 window.__mix={S:()=>S,exportCheck,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,nameSim,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,liveChains:()=>live?[...live.g.chains.entries()].map(([u,N])=>[S.songs.findIndex(s=>s.uid===u),!!N.off]):null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
+// song list as text: name + key, grouped by category or one A to Z list
+let LISTM='grp';
+function songListText(m){const rs=[...LIB.values()].filter(r=>!r.demo).sort((a,b)=>a.name.localeCompare(b.name)),ln=r=>r.name+' — '+(r.status==='ready'&&r.key?r.key.camelot+(keyQ(r)?'?':''):'key not read yet');
+  if(m==='all')return 'All songs ('+rs.length+')\n'+rs.map(ln).join('\n');
+  return CATS.map(([c,l])=>{const g=rs.filter(r=>catOf(r)===c);return g.length?l+' ('+g.length+')\n'+g.map(ln).join('\n'):''}).filter(Boolean).join('\n\n')}
+function listUI(){const el=$('#listBox'),t=songListText(LISTM);
+  el.innerHTML=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 auto">Song list</b><button class="sm ${LISTM==='grp'?'pri':''}" data-lm="grp">By category</button><button class="sm ${LISTM==='all'?'pri':''}" data-lm="all">All A–Z</button></div><textarea readonly style="width:100%;min-height:180px;margin:6px 0;font:12px/1.4 ui-monospace,monospace" aria-label="Song list">${esc(t)}</textarea><div class="row" style="gap:6px"><button class="sm pri" data-lm="copy">Copy</button><button class="sm" data-lm="save">Save .txt</button><button class="sm" data-lm="close">Close</button></div>`}
+$('#songList').onclick=()=>{const el=$('#listBox');el.hidden=!el.hidden;if(!el.hidden){listUI();el.scrollIntoView({block:'nearest',behavior:'smooth'})}};
+$('#listBox').onclick=async e=>{const b=e.target.closest('[data-lm]');if(!b)return;const a=b.dataset.lm,t=songListText(LISTM);
+  if(a==='grp'||a==='all'){LISTM=a;listUI()}else if(a==='close')$('#listBox').hidden=true;
+  else if(a==='copy'){try{await navigator.clipboard.writeText(t);toast('Copied the song list.')}catch(_){const ta=$('#listBox textarea');ta.focus();ta.select();toast('Select all and copy the text above.')}}
+  else if(a==='save')saveBlob(new Blob([t],{type:'text/plain'}),'mixlab-songs-'+new Date().toISOString().slice(0,10)+'.txt')};
 {const tg=(btn,sec,cls)=>{const b=$(btn);b.onclick=()=>{const on=$(sec).classList.toggle(cls);b.setAttribute('aria-expanded',on);b.classList.toggle('on',on)}};tg('#libFilt','#libsec','showf');tg('#libMore','#libsec','showm');tg('#exMore','#out','showm')}
 {const fl=()=>{const on=!!($('#lbMin').value||$('#lbMax').value||$('#lKey').value||($('#lTag')&&$('#lTag').value));$('#libFilt').textContent=on?'Filters ●':'Filters';if(on)$('#libsec').classList.add('showf')};document.querySelector('#libsec .libf').addEventListener('input',fl);document.querySelector('#libsec .libf').addEventListener('change',fl)}
 $('#catTabs').onclick=e=>{const b=e.target.closest('[data-catf]');if(!b)return;CATF=b.dataset.catf;try{localStorage.setItem('mixlab_cat',CATF)}catch(_){}renderLib()};
