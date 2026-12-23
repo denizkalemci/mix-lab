@@ -452,16 +452,49 @@ async function renameSongs(map){const ids=Object.keys(map);if(!ids.length)return
   for(const m of MIXES){if(m.id===S.mixId)continue;const str=await dbGet('kv','mix:'+m.id);if(!str)continue;try{const d=JSON.parse(str);if(fix(d)){await dbPut('kv',JSON.stringify(d),'mix:'+m.id);if(m.kind==='lab')Object.assign(m,labRow(d))}}catch(e){}}
   await dbPut('kv',MIXES,'mixes');renderLib();renderAll();if(typeof renderLab==='function')renderLab()}
 
-async function addFiles(list){
-  let added=0;const newIds=[];
+// duplicate check: the same file under any name is skipped; a song with a very similar name asks first.
+// remix / VIP / bootleg / edit versions count as different songs, so those are added.
+async function fileHash(f){try{const b=await f.arrayBuffer();if(crypto.subtle){const d=await crypto.subtle.digest('SHA-256',b);return[...new Uint8Array(d).slice(0,12)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  const u=new Uint8Array(b);let h1=0x811c9dc5,h2=0;for(let i=0;i<u.length;i++){h1=Math.imul(h1^u[i],16777619);h2=(h2*31+u[i])|0}return(h1>>>0).toString(16)+(h2>>>0).toString(16)}catch(e){return null}}
+async function recHash(r){if(r.hash)return r.hash;const f=await fileOf(r.id);if(!f)return null;r.hash=await fileHash(f);if(r.hash)await dbPut('songs',r);return r.hash}
+const VERW_UNUSED=/\b(remix|vip|bootleg|edit|flip|rework|refix|dub|remaster(ed)?|extended|instrumental|acapella|cover|mashup|re-?edit|mix|version|live)\b/i;
+function nameParts(n){const c=cleanName(n).toLowerCase().replace(/[([]\s*(feat|ft)\b[^)\]]*[)\]]/g,' ').replace(/\b(feat|ft)\b\.?[^([-]*/g,' ').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(w=>w&&!/^(feat|ft|and|x|the)$/.test(w));
+  const V=new Set(['remix','vip','bootleg','edit','flip','rework','refix','dub','remaster','remastered','extended','instrumental','acapella','cover','mashup','reedit','mix','version','live','radio','clip']);
+  return{base:new Set(c.filter(w=>!V.has(w))),ver:[...new Set(c.filter(w=>V.has(w)))].sort().join(' ')}}
+function nameSim(a,b){const A=nameParts(a),B=nameParts(b);if(A.ver!==B.ver)return 0;let i=0;for(const w of A.base)if(B.base.has(w))i++;const u=A.base.size+B.base.size-i;return u?i/u:0}
+let DUPQ=[];
+function dupUI(){const el=$('#dupBox');el.hidden=!DUPQ.length;if(!DUPQ.length){el.innerHTML='';return}
+  el.innerHTML=`<b>${DUPQ.length===1?'Is this a song you already have?':DUPQ.length+' songs look like ones you already have'}</b><p class="hint" style="margin:2px 0 6px">The names are very close. Add it anyway if it is a different version.</p>`+
+  DUPQ.map((d,i)=>`<div class="row" style="gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap"><span style="flex:1 1 220px;min-width:0"><b>${esc(songName(d.f))}</b><br><span class="hint" style="margin:0">looks like ${esc(d.name)}${d.why?' · '+esc(d.why):''}</span></span><button class="sm" data-dup="add:${i}">Add anyway</button><button class="sm" data-dup="skip:${i}">Skip</button></div>`).join('')+
+  (DUPQ.length>1?'<div class="row" style="gap:6px;margin-top:6px"><button class="sm" data-dup="addall">Add all</button><button class="sm" data-dup="skipall">Skip all</button></div>':'')}
+$('#dupBox').onclick=async e=>{const b=e.target.closest('[data-dup]');if(!b)return;const[a,i]=b.dataset.dup.split(':');
+  if(a==='add'){const d=DUPQ.splice(+i,1)[0];dupUI();await addFiles([d.f],true)}else if(a==='skip'){DUPQ.splice(+i,1);dupUI()}
+  else if(a==='addall'){const fs=DUPQ.map(d=>d.f);DUPQ=[];dupUI();await addFiles(fs,true)}else{DUPQ=[];dupUI()}};
+async function addFiles(list,force){
+  let added=0;const newIds=[],skipped=[],asked=[];
   for(const f of list){
-    if([...LIB.values()].some(r=>(r.name===songName(f)||r.orig===songName(f)||r.name===cleanName(songName(f)))&&r.size===f.size))continue;
+    const nm0=songName(f),lib=[...LIB.values()].filter(r=>!r.demo);
+    if(!force){
+      // same bytes = same file, whatever it is called (only files of the exact same size can match, so this stays quick)
+      const same=lib.filter(r=>r.size===f.size);let dup=null;
+      if(same.length){const h=await fileHash(f);for(const r of same){if(h&&await recHash(r)===h){dup=r;break}}}
+      if(!dup)dup=lib.find(r=>(r.name===nm0||r.orig===nm0||r.name===cleanName(nm0))&&r.size===f.size)||null;
+      if(dup){skipped.push(dup.name);continue}
+      // same song name (after cleaning) and almost the same size = another copy of the same download: skip
+      const near=lib.map(r=>[r,Math.max(nameSim(nm0,r.name),r.orig?nameSim(nm0,r.orig):0)]).filter(x=>x[1]>=0.6).sort((a,b)=>b[1]-a[1])[0];
+      if(near&&near[1]>=0.999&&Math.abs(near[0].size-f.size)<=0.02*f.size){skipped.push(near[0].name);continue}
+      if(near&&!DUPQ.some(d=>d.f===f)){const r=near[0];asked.push(f);DUPQ.push({f,id:r.id,name:r.name,why:near[1]>=0.999?'same name, different file':'similar name'});continue}
+    }
     const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-    const ac=localStorage.getItem('mixlab_autoclean')==='1',nm0=songName(f),nm=ac?cleanName(nm0):nm0;
+    const ac=localStorage.getItem('mixlab_autoclean')==='1',nm=ac?cleanName(nm0):nm0;
     const rec={id,name:nm,...(nm!==nm0?{orig:nm0}:{}),size:f.size,added:Date.now(),status:'queued'};
     rec.cat='waiting';newIds.push(id);LIB.set(id,rec);FILES.set(id,f);await dbPut('files',f,id);await dbPut('songs',rec);queue.push(id);added++;
+    if(!force)fileHash(f).then(h=>{if(h&&LIB.get(id)){LIB.get(id).hash=h;dbPut('songs',LIB.get(id))}});
   }
-  renderLib();runQueue();if(added){toast('Added '+added+' song'+(added>1?'s':'')+' to Waiting. Analysing…');CATF='waiting';renderLib();const nids=newIds.filter(id=>{const r=LIB.get(id);return r&&cleanName(r.name)!==r.name});if(nids.length){cleanOpen(nids);const h=$('#cleanBox .hint');if(h)h.textContent='New songs: '+nids.length+' name'+(nids.length>1?'s':'')+' can be cleaned now. Untick any to keep, or edit the new name.'}}
+  dupUI();if(asked.length)$('#dupBox').scrollIntoView({block:'nearest',behavior:'smooth'});
+  renderLib();runQueue();
+  const msg=[];if(added)msg.push('Added '+added+' song'+(added>1?'s':'')+' to Waiting. Analysing…');if(skipped.length)msg.push('Skipped '+skipped.length+' you already have: '+skipped.slice(0,3).join(', ')+(skipped.length>3?'…':'')+'.');if(asked.length)msg.push(asked.length+' need'+(asked.length>1?'':'s')+' a check above your songs.');if(msg.length)toast(msg.join(' '));
+  if(added){CATF='waiting';renderLib();const nids=newIds.filter(id=>{const r=LIB.get(id);return r&&cleanName(r.name)!==r.name});if(nids.length){cleanOpen(nids);const h=$('#cleanBox .hint');if(h)h.textContent='New songs: '+nids.length+' name'+(nids.length>1?'s':'')+' can be cleaned now. Untick any to keep, or edit the new name.'}}
 }
 $('#fadd').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
 async function fileOf(id){return FILES.get(id)||await dbGet('files',id)}
@@ -1688,7 +1721,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=64;
+const EXPORT_GAIN=0.56,APP_VER=65;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1946,7 +1979,7 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
-window.__mix={S:()=>S,exportCheck,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,liveChains:()=>live?[...live.g.chains.entries()].map(([u,N])=>[S.songs.findIndex(s=>s.uid===u),!!N.off]):null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
+window.__mix={S:()=>S,exportCheck,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,nameSim,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,liveChains:()=>live?[...live.g.chains.entries()].map(([u,N])=>[S.songs.findIndex(s=>s.uid===u),!!N.off]):null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
 {const tg=(btn,sec,cls)=>{const b=$(btn);b.onclick=()=>{const on=$(sec).classList.toggle(cls);b.setAttribute('aria-expanded',on);b.classList.toggle('on',on)}};tg('#libFilt','#libsec','showf');tg('#libMore','#libsec','showm');tg('#exMore','#out','showm')}
 {const fl=()=>{const on=!!($('#lbMin').value||$('#lbMax').value||$('#lKey').value||($('#lTag')&&$('#lTag').value));$('#libFilt').textContent=on?'Filters ●':'Filters';if(on)$('#libsec').classList.add('showf')};document.querySelector('#libsec .libf').addEventListener('input',fl);document.querySelector('#libsec .libf').addEventListener('change',fl)}
