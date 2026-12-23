@@ -300,6 +300,8 @@ function tickSched(){
   if(!live)return;const pos=livePos(),hor=pos+Math.max(2,6/spb());schedVox(live.g,live.from,live.to,live.t0,pos,hor);schedSwell(live.g,live.from,live.to,live.t0);
   S.songs.forEach((s,k)=>{if(overl(k,live.from,live.to)&&overl(k,pos-1,hor+1)){if(!schedSong(live.g,k,live.from,live.to,live.t0,hor))prep(k)}
     else if(overl(k,pos,pos+48))prep(k)});
+  // songs that have finished: unplug their effect chain so the audio thread stops processing it (long mixes got slower and slower)
+  if(!live.lw){const g=live.g;S.songs.forEach((s,k)=>{const N=g.chains.get(s.uid);if(!N||N.off)return;const sg=segs(k);if(sg.length&&sg[sg.length-1].t1<pos-2){N.off=true;try{N.ms.disconnect();N.inp.disconnect()}catch(e){}}})}
   if(live.lw&&pos>=live.lw[1]){const lw=live.lw;stop(true);if(AB)abSwap();S.play=lw[0];play()}
   else if(tour&&pos>=tour.list[tour.i][1]){tour.i++;if(tour.i>=tour.list.length){stop();toast('That was every transition.')}else{stop(true);S.play=tour.list[tour.i][0];toast('Transition '+(tour.i+1)+' of '+tour.list.length);play()}}
 }
@@ -312,7 +314,7 @@ const livePos=()=>live?live.from+Math.max(0,actx.currentTime-live.t0)/spb():S.pl
 function restart(){if(!live)return;const p=livePos();stop(true);S.play=p;play()}
 function tick(){if(!live)return;const p=livePos();
   if(S.view==='trans'&&S.fine&&(p>S.vb-0.1*(S.vb-S.va)||p<S.va)){const w=S.vb-S.va;S.va=p-0.2*w;S.vb=S.va+w;dirty=true}
-  draw();drawOv();requestAnimationFrame(tick)}
+  draw();drawOv(true);requestAnimationFrame(tick)}
 $('#play').onclick=play;
 $('#mvol').value=Math.round((S.master??1)*100);$('#mvol').oninput=e=>{S.master=+e.target.value/100;if(live)live.g.master.gain.setTargetAtTime(0.85*S.master*S.master,actx.currentTime,0.02);$('#mvol').setAttribute('aria-valuetext',e.target.value+'%');clearTimeout(mvT);mvT=setTimeout(save,400)};
 $('#loopBtn').onclick=()=>{S.loop=!S.loop;loopUI();if(live)restart();save()};
@@ -690,8 +692,15 @@ function syncOuts(){let ch=false;for(let k=1;k<S.songs.length;k++){const B=S.son
   if(ch&&S.view==='trans'){const ix=selIdx();if(ix.length>=2){const o=outOf(ix[1]);if(o>=0&&ix[0]!==o){S.sel[0]=S.songs[o].uid;S.extra=(S.extra||[]).filter(u=>u!==S.sel[0])}}}
   return ch}
 function slots(){const ends=[],of=[];S.songs.forEach((s,k)=>{const st=start(k);let i=ends.findIndex(e=>e<=st+1e-6);if(i<0){i=ends.length;ends.push(0)}of.push(i);ends[i]=songQuietEnd(k)});return{of,n:Math.max(3,ends.length)}}
-function drawOv(){if(typeof ovSbU==='function')ovSbU();
-  if(S.view!=='arrange')return;{const want=Math.max(190,ORU+slots().n*56+8);if(Math.abs(ovc.clientHeight-want)>1)ovc.style.height=want+'px'}const w=ovc.clientWidth,h=ovc.clientHeight;if(!w)return;const dp=window.devicePixelRatio||1;ovc.width=w*dp;ovc.height=h*dp;oc.setTransform(dp,0,0,dp,0,0);
+// during playback only the playhead moves: the rest of the overview is drawn once into OVL and copied each frame
+const OVL=document.createElement('canvas'),ovl=OVL.getContext('2d');let OVSIG='',OVW=0,OVH=0;
+function drawOv(fromTick){
+  if(fromTick&&S.view==='arrange'&&OVSIG&&OVW){const[a,b]=ovRange();if(OVSIG===a+'|'+b+'|'+OVW+'|'+OVH){const dp=window.devicePixelRatio||1;oc.setTransform(1,0,0,1,0,0);oc.drawImage(OVL,0,0);oc.setTransform(dp,0,0,dp,0,0);
+    oc.fillStyle='#2fe08a';oc.fillRect((livePos()-a)/(b-a)*OVW-1,0,2,OVH);posText(livePos());return}}
+  drawOvFull();
+}
+function drawOvFull(){if(typeof ovSbU==='function')ovSbU();OVSIG='';
+  if(S.view!=='arrange')return;{const want=Math.max(190,ORU+slots().n*56+8);if(Math.abs(ovc.clientHeight-want)>1)ovc.style.height=want+'px'}const w=ovc.clientWidth,h=ovc.clientHeight;if(!w)return;const dp=window.devicePixelRatio||1;if(ovc.width!==Math.round(w*dp)||ovc.height!==Math.round(h*dp)){ovc.width=w*dp;ovc.height=h*dp}oc.setTransform(dp,0,0,dp,0,0);
   oc.fillStyle='#0f1219';oc.fillRect(0,0,w,h);
   const[a,b]=ovRange(),X=t=>(t-a)/(b-a)*w,st=starts(),SL=slots(),lh=(h-ORU-4)/SL.n,sk=aselK();
   const ppb=w/(b-a),bs=[1,2,4,8,16,32,64,128,256].find(v=>v*ppb>=44)||256;oc.font='11px Inter';
@@ -717,6 +726,7 @@ function drawOv(){if(typeof ovSbU==='function')ovSbU();
   (S.vox||[]).forEach(v=>{const x0=X(v.at),x1=X(v.at+voxBars(v));if(x1<0||x0>w)return;oc.fillStyle='rgba(255,92,170,.35)';oc.fillRect(x0,h-12,x1-x0,9);oc.fillStyle='#ff5caa';oc.fillRect(x0,h-12,2,9);oc.font='600 10px Inter';oc.fillText((v.loopLen?'⟳ ':'🎤 ')+v.name.slice(0,22),x0+4,h-15)});
   if(S.showE){const step=Math.max(0.5,(b-a)/w*4),pts=[];let mx=0;for(let t=Math.max(0,a);t<=Math.min(b,mixEnd());t+=step){const v=mixEnergy(t);pts.push([t,v]);mx=Math.max(mx,v)}
     if(pts.length>1&&mx>0){oc.strokeStyle='rgba(255,255,255,.85)';oc.lineWidth=2;oc.beginPath();pts.forEach(([t,v],i)=>{const x=X(t),y=h-6-(v/mx)*(h-ORU-14);i?oc.lineTo(x,y):oc.moveTo(x,y)});oc.stroke();oc.fillStyle='#fff';oc.font='600 11px Inter';oc.fillText('energy',6,ORU+12)}}
+  if(OVL.width!==ovc.width||OVL.height!==ovc.height){OVL.width=ovc.width;OVL.height=ovc.height}ovl.clearRect(0,0,OVL.width,OVL.height);ovl.drawImage(ovc,0,0);OVSIG=a+'|'+b+'|'+w+'|'+h;OVW=w;OVH=h;
   oc.fillStyle='#2fe08a';oc.fillRect(X(livePos())-1,0,2,h);
   posText(livePos());aTools();
 }
@@ -1678,7 +1688,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=62;
+const EXPORT_GAIN=0.56,APP_VER=63;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1936,7 +1946,7 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
 {const av=document.getElementById('appVer');if(av)av.textContent='App version '+APP_VER+' · export level about -14 LUFS, peaks held at -1.5 dB';}
-window.__mix={S:()=>S,exportCheck,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
+window.__mix={S:()=>S,exportCheck,loopsHere,curLoop:()=>curLoop(),LSI:()=>LSI,cleanName,keyRel,dbPut,mainDrops,mainDropsOld,soundEnd,mixEnd,xy:(r,t,v)=>[xOf(t),yOf(r,v)],liveN:()=>LIVEG.size,isLive:()=>!!live,autoMix,bestOrder,dropRuns,LIB,DEC,analyzeBuf,segs,starts,start,playable,prep,exportMix,renderRange,demo,addFiles,setPreset,setRow,boxEdit,openTrans,setView,splitAt,trimStart,secOf,dropAt,trWin,vround:(q,v)=>vround(q,v),isolator,moveGroup,liveTap:()=>live?{ctx:actx,node:live.g.master}:null,liveChains:()=>live?[...live.g.chains.entries()].map(([u,N])=>[S.songs.findIndex(s=>s.uid===u),!!N.off]):null,spb,livePos,mixName:()=>S.mixName,fileName,msel:a=>{if(a)MSEL=a;return MSEL},ovRange,labNew,labOpen,labBack,sendToLab,labAddTo,labChain,labRange,addToMix,mixes:()=>MIXES,labSel:()=>LABSEL};
 $('#keyRep').onclick=()=>keyReport();
 {const tg=(btn,sec,cls)=>{const b=$(btn);b.onclick=()=>{const on=$(sec).classList.toggle(cls);b.setAttribute('aria-expanded',on);b.classList.toggle('on',on)}};tg('#libFilt','#libsec','showf');tg('#libMore','#libsec','showm');tg('#exMore','#out','showm')}
 {const fl=()=>{const on=!!($('#lbMin').value||$('#lbMax').value||$('#lKey').value||($('#lTag')&&$('#lTag').value));$('#libFilt').textContent=on?'Filters ●':'Filters';if(on)$('#libsec').classList.add('showf')};document.querySelector('#libsec .libf').addEventListener('input',fl);document.querySelector('#libsec .libf').addEventListener('change',fl)}
