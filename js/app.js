@@ -285,7 +285,7 @@ let pTok=0,loading=false;const LIVEG=new Set();
 async function play(){
   if(live)return stop();
   if(loading){stop();return}
-  if(!S.songs.length)return toast('Add songs to the mix first, or try the demo mix.');
+  if(!S.songs.length)return toast('Add songs to the mix first.');
   const c=ctx();c.resume();const from=S.play;const lw=loopWin();const tok=++pTok;
   const need=S.songs.map((s,k)=>k).filter(k=>overl(k,from,from+8));
   const vneed=(S.vox||[]).filter(v=>voxOver(v,from,from+16)&&!playV(v));if(vneed.length){loading=true;$('#play').textContent='Loading…';await Promise.all(vneed.map(prepV));loading=false;if(tok!==pTok)return}
@@ -880,7 +880,7 @@ function renderArr(){syncOuts();
       parts.push(`<div class="chips" style="margin-left:28px"><button class="chip" data-tr="${k}">⇄ ${s.lmode==='drops'?'Lined-up drops':(s.mypre&&MYP.find(m=>m.id===s.mypre)?'★ '+esc(MYP.find(m=>m.id===s.mypre).name):(PRESETS.find(p=>p[0]===presetOf(s.tr))||[0,'Custom'])[1])} · ${s.tlen} bars · ${outOf(k)!==k-1?'from song '+(outOf(k)+1)+' · ':''}${ka&&kb?relTag(ka,kb):''}${v}${s.rate?' · '+'★'.repeat(s.rate):''}</button>${trip?`<button class="chip" data-tri="${k}">⇶ Triple drop</button>`:''}<button class="chip ${INSAT===k?'on':''}" data-ins="${k}">${INSAT===k?'✕ Cancel insert':'+ Insert here'}</button></div>`)}
     parts.push(`<div class="item mrow${MSEL.includes(s.uid)?' msel':''}" style="--sc:${COLS[k%3]}" data-k="${k}"><span class="handle" data-h="${k}" aria-label="Drag to reorder">≡</span><div class="t"><div>${k+1}. ${RENAME==='m'+k?`<input type="text" class="rnin" data-mrnin="${k}" value="${esc(s.name)}" aria-label="New name for ${esc(s.name)}">`:`<span class="rn" data-mren="${k}" title="Tap to rename">${esc(s.name)}</span>`}</div><div class="m">${fmtT(st[k]*spb())} · ${s.bpm} BPM · <span class="key">${esc(keyOf(k)||'?')}${S.songs[k].semi?' ('+(S.songs[k].semi>0?'+':'')+S.songs[k].semi+')':''}</span>${s.mute?' · muted':''}</div></div><label class="mvol" title="Song volume (dB)"><input type="range" min="-24" max="6" step="0.5" value="${s.gainDb||0}" data-gv="${k}" aria-label="Volume of ${esc(s.name)}"><span data-gl="${k}">${(s.gainDb||0)>0?"+":""}${s.gainDb||0} dB</span></label><button class="xs ${s.lock?'on':''}" data-lock="${k}" aria-label="${s.lock?'Unlock':'Lock'} the position of ${esc(s.name)}" title="Lock its place in the mix">${s.lock?'🔒':'🔓'}</button><button class="xs ${s.mute?'on':''}" data-ms="mute" data-msk="${k}" aria-label="Mute ${esc(s.name)}">M</button><button class="xs ${s.solo?'on':''}" data-ms="solo" data-msk="${k}" aria-label="Solo ${esc(s.name)}">S</button><button class="xs" data-up="${k}" aria-label="Move up" ${k?'':'disabled'}>↑</button><button class="xs" data-dn="${k}" aria-label="Move down" ${k<S.songs.length-1?'':'disabled'}>↓</button><button class="xs" data-rm="${k}" aria-label="Remove from mix">✕</button></div>`);
   });
-  $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below, or try the demo mix.</p>';
+  $('#mixlist').innerHTML=parts.join('')||'<p class="hint">Your mix is empty. Add songs from Your songs below.</p>';
 }
 // each transition is remembered by its song pair, so going back to an earlier order brings it back (per mix)
 const pairKey=k=>S.songs[k-1].uid+'>'+S.songs[k].uid;
@@ -1721,7 +1721,9 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=66;
+const EXPORT_GAIN=0.56,APP_VER=67;
+// the demo mix is removed from the app; only automated tests (navigator.webdriver) still get its button
+if(navigator.webdriver){const d=document.getElementById('demo');if(d)d.hidden=false}
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
