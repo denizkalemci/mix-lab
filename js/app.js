@@ -941,6 +941,7 @@ function renderTr(){
     return `<div class="trow ${open?'open':''}"><button class="trh" data-row="${R.id}" aria-expanded="${open}"><i style="background:${R.c}"></i><span class="n">${R.n}</span><span class="v">${lab}</span><span class="c" aria-hidden="true">${open?'⌃':'⌄'}</span></button>${open?`<div class="trb"><div class="chips">${R.opts.map(o=>`<button class="sm ${v===o[0]?'on':''}" data-opt="${R.id}:${o[0]}">${o[1]}</button>`).join('')}</div><p class="hint">${R.note}</p><button class="sm" data-fine="${R.id}">${R.id==='loop'?'✎ Edit loops (start, length, sizes)':'✎ Fine-tune points'}</button></div>`:''}</div>`}).join('');
   $('#kl2').classList.toggle('on',S.keyLock);$('#kl2').setAttribute('aria-checked',S.keyLock);$('#follow').classList.toggle('on',!!S.follow);$('#vround').classList.toggle('on',!!S.vround);$('#vround').setAttribute('aria-checked',!!S.vround);$('#phrase').classList.toggle('on',!!S.phrase);$('#phrase').setAttribute('aria-checked',!!S.phrase);$('#follow').setAttribute('aria-checked',!!S.follow);
   $('#fineBox').hidden=!S.fine;$('#simpleBox').hidden=!!S.fine;$('#loopsec').hidden=true;$('#ptOnly').hidden=$('#ptHint').hidden=S.fine&&S.lane==='loops';$('#ptOnly').style.display=S.fine&&S.lane==='loops'?'none':'contents';$('#loopEd').hidden=!(S.fine&&S.lane==='loops');
+  {const ft=$('#fineTog');if(ft){ft.textContent=S.fine?'✓ Done fine-tuning':'✎ Fine-tune';ft.classList.toggle('pri',!S.fine)}}
   if(S.fine){$('#fineTitle').textContent='Fine-tuning: '+(S.lane==='loops'?'Loops':LN[S.lane].n);tabs();loopList();renderLoopEd();showSel()}
   $('#ldeck').innerHTML=ix.map(kk=>`<option value="${kk}">${esc(S.songs[kk].name)}</option>`).join('');
   $('#trPrev').disabled=ix[1]<=1;$('#trNext').disabled=last>=S.songs.length-1;
@@ -1168,6 +1169,8 @@ $('#trRows').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k
   if(b.dataset.opt){const[id,v]=b.dataset.opt.split(':');snap();setRow(k,id,v);changed();return}
   if(b.dataset.fine){const R=ROW[b.dataset.fine];S.fine=true;S.lane=R.id==='loop'?'loops':R.lanes[0];if(R.id==='loop'){const L=loopsHere();LSI=L.length?{k:L[0].k,i:L[0].i}:null}selPt=null;renderTr();fitView();draw();$('#wrap').scrollIntoView({block:'nearest'})}};
 $('#fineDone').onclick=()=>{S.fine=false;selPt=null;renderTr();fitView();draw();save()};
+// one tap into fine-tune from the top of the editor (opens the lane used last, Volume by default); tap again to finish
+$('#fineTog').onclick=()=>{if(S.fine)return $('#fineDone').click();S.fine=true;if(!S.lane)S.lane='vol';selPt=null;if(S.lane==='loops'){const L=loopsHere();LSI=L.length?{k:L[0].k,i:L[0].i}:null}renderTr();fitView();draw();save();$('#wrap').scrollIntoView({block:'nearest'})};
 $('#kl2').onclick=()=>{snap();S.keyLock=!S.keyLock;changed()};
 $('#phrase').onclick=()=>{S.phrase=!S.phrase;renderTr();save();toast(S.phrase?'Phrase snap on: songs slide in 8-bar steps that keep their phrases lined up. Your section detection may be off, so turn it off if it fights you.':'Phrase snap off.')};
 $('#vround').onclick=()=>{S.vround=!S.vround;renderTr();save();toast(S.vround?'Points snap to round values: whole dB for EQ, 5% steps for the rest. Hold Alt for free.':'Points no longer snap to round values.')};
@@ -1657,7 +1660,7 @@ function changed(){
 let dl=null;
 const wait=()=>new Promise(r=>setTimeout(r,0));
 // exports: songs are balanced to -9 LUFS, so the export master sits 5 dB lower (about -14 LUFS, like streaming services) to leave room for double drops
-const EXPORT_GAIN=0.56,APP_VER=60;
+const EXPORT_GAIN=0.56,APP_VER=61;
 // look-ahead peak limiter for exports: never lets a sample past the ceiling (-1.5 dBFS, about -1 dBTP after MP3), reacts 5 ms early and recovers over ~120 ms.
 // Linked stereo, latency compensated, works across chunks.
 function makeLimiter(sr,ceil=0.84){const La=Math.round(sr*0.005),rc=Math.exp(-1/(sr*0.12));
@@ -1910,6 +1913,7 @@ document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea'))return;
   if(e.code==='Space'){e.preventDefault();play()}
   else if(e.key==='l'||e.key==='L'){if(!e.metaKey&&!e.ctrlKey)$('#loopBtn').click()}
+  else if((e.key==='f'||e.key==='F')&&!e.metaKey&&!e.ctrlKey&&S.view==='trans'){$('#fineTog').click()}
   else if((e.metaKey||e.ctrlKey)&&(e.key==='z'||e.key==='Z')){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()}
   else if((e.key==='Delete'||e.key==='Backspace')&&selPt&&S.view==='trans'){e.preventDefault();$('#delpt').click()}
 });
