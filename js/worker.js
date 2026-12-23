@@ -13,6 +13,11 @@ self.onmessage = (e) => {
         [grid.peaks.f.buffer, grid.peaks.l.buffer]);
     } else if (m.type === 'key') {
       self.postMessage({ type: 'keyed', id: m.id, result: detectKey(m.ds, m.dsr, true) });
+    } else if (m.type === 'render') {
+      // final buffer for a tempo/pitch: time-stretch by q (Signalsmith Stretch, keeps drum timing), then resample by P (pitch); played at rate 1
+      renderTP(m.ch, m.q, m.P, m.sr, (p) => self.postMessage({ type: 'progress', id: m.id, p })).then((out) => {
+        self.postMessage({ type: 'rendered', id: m.id, ch: out }, out.map((a) => a.buffer));
+      }).catch((err) => self.postMessage({ type: 'error', id: m.id, message: String(err && err.message || err) }));
     } else if (m.type === 'stretch') {
       const out = wsola(m.ch, m.ratio, (p) => self.postMessage({ type: 'progress', id: m.id, p }));
       self.postMessage({ type: 'stretched', id: m.id, ch: out }, out.map((a) => a.buffer));
@@ -181,4 +186,65 @@ function wsola(ch, ratio, prog) {
   }
   const len = Math.ceil(inLen / ratio);
   return out.map((a) => a.slice(0, len));
+}
+
+// ---------- tempo/pitch render: Signalsmith Stretch (MIT) + windowed-sinc resampler ----------
+let SSM = null;
+async function ssMod() {
+  if (!SSM) { importScripts('stretch-wasm.js?v=1'); SSM = await SignalsmithStretch(); }
+  return SSM;
+}
+// ratio = input samples per output sample (>1 = faster); output length ceil(len/ratio), sample-accurate timing
+async function ssStretch(ch, ratio, sr, prog) {
+  const M = await ssMod(), C = ch.length, inLen = ch[0].length, outLen = Math.ceil(inLen / ratio);
+  M._presetDefault(C, sr);
+  const iL = M._inputLatency(), oL = M._outputLatency(), B = 8192, ptr = M._setBuffers(C, B);
+  const view = (c) => new Float32Array(M.HEAP8.buffer, ptr + B * 4 * c, B);
+  const out = ch.map(() => new Float32Array(outLen));
+  const feed = (a, n) => { for (let c = 0; c < C; c++) { const v = view(c); v.fill(0, 0, n); const e = Math.min(inLen, a + n); if (e > a) v.set(ch[c].subarray(a, e), 0); } };
+  feed(0, iL); M._seek(iL, ratio);
+  let ip = iL, op = 0, lastP = 0;
+  const OB = 1024, end = outLen + oL;
+  while (op < end) {
+    const on = Math.min(OB, end - op), target = iL + Math.round((op + on) * ratio), inN = Math.max(0, Math.min(B, target - ip));
+    feed(ip, inN); M._process(inN, on); ip += inN;
+    for (let c = 0; c < C; c++) { const v = view(c + C), o = out[c]; for (let i = 0; i < on; i++) { const j = op + i - oL; if (j >= 0 && j < outLen) o[j] = v[i]; } }
+    op += on;
+    if (prog && op - lastP > sr * 5) { lastP = op; prog(op / end); }
+  }
+  return out;
+}
+// windowed-sinc (Kaiser) resampler: f = input samples per output sample; anti-aliased when f > 1
+function resample(ch, f, prog) {
+  const A = 10, RES = 256, fc = Math.min(1, 1 / f) * 0.97, W = Math.ceil(A / fc);
+  const beta = 7.5, I0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 30; k++) { t *= (x / (2 * k)) ** 2; s += t; } return s; }, i0b = I0(beta);
+  const TL = Math.ceil(W * fc * RES) + 2, T = new Float32Array(TL), D = new Float32Array(TL);
+  for (let i = 0; i < TL; i++) { const u = i / RES, w = u >= A ? 0 : I0(beta * Math.sqrt(1 - (u / A) ** 2)) / i0b; T[i] = (u === 0 ? 1 : Math.sin(Math.PI * u) / (Math.PI * u)) * w * fc; }
+  for (let i = 0; i < TL - 1; i++) D[i] = T[i + 1] - T[i];
+  const inLen = ch[0].length, outLen = Math.ceil(inLen / f), step = fc * RES;
+  return ch.map((x, ci) => {
+    const y = new Float32Array(outLen);
+    for (let j = 0; j < outLen; j++) {
+      const t = j * f, i0 = Math.floor(t);
+      let s = 0;
+      // left side: i <= i0, distance (t - i); right side: i > i0, distance (i - t)
+      let u = (t - i0) * step;
+      for (let i = i0; i > i0 - W && i >= 0; i--, u += step) { const k = u | 0; if (k >= TL - 1) break; s += x[i] * (T[k] + D[k] * (u - k)); }
+      u = (i0 + 1 - t) * step;
+      for (let i = i0 + 1; i <= i0 + W && i < inLen; i++, u += step) { const k = u | 0; if (k >= TL - 1) break; s += x[i] * (T[k] + D[k] * (u - k)); }
+      y[j] = s;
+      if (prog && (j & 262143) === 0) prog((ci + j / outLen) / ch.length);
+    }
+    return y;
+  });
+}
+async function renderTP(ch, q, P, sr, prog) {
+  const doQ = Math.abs(q - 1) > 1e-4, doP = Math.abs(P - 1) > 1e-4, sq = doP ? 0.75 : 1;
+  let out = ch;
+  if (doQ) {
+    try { out = await ssStretch(ch, q, sr, (p) => prog(p * sq)); }
+    catch (e) { out = wsola(ch, q, (p) => prog(p * sq)); } // fallback if WASM can't load
+  }
+  if (doP) out = resample(out, P, (p) => prog(sq + p * (1 - sq)));
+  return out;
 }
